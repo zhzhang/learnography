@@ -1,10 +1,11 @@
 import type { LessonCards } from "../llm/tasks/write-cards";
 
 /**
- * A generation has failed when one model call takes longer than this. Every call
- * restarts the clock, also the second call of a task whose output was rejected.
+ * A generation has failed after this time without progress. Every model call
+ * restarts the clock when it ends, and also before a second attempt. The slowest
+ * call that was measured took 283 seconds, so a healthy one stays below this.
  */
-export const STALL_MS = 3 * 60_000;
+export const STALL_MS = 6 * 60_000;
 
 export type LessonStatus =
   | "planned"
@@ -35,14 +36,12 @@ export function toSections({ hook, cards, recap }: LessonCards): Section[] {
   ];
 }
 
-export function applyCorrections(
+/** Stores corrected sections, and adds a note for each correction. */
+export function withCorrections(
   lesson: StoredCards,
-  errors: { card: number; problem: string; replacement: string }[],
+  sections: Section[],
+  notes: { card: number; problem: string }[],
 ): StoredCards {
-  const sections = toSections(lesson);
-  for (const { card, replacement } of errors) {
-    sections[card] = { ...sections[card], body: replacement };
-  }
   return {
     ...lesson,
     hook: sections[0].body,
@@ -50,7 +49,7 @@ export function applyCorrections(
     recap: sections[sections.length - 1].body,
     corrections: [
       ...lesson.corrections,
-      ...errors.map(({ card, problem }) => ({ section: card, problem })),
+      ...notes.map(({ card, problem }) => ({ section: card, problem })),
     ],
   };
 }

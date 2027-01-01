@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { getModel } from "@/llm/registry";
+import { getModel, getReasoning } from "@/llm/registry";
 
 const KEYS = {
   ANTHROPIC_API_KEY: "test",
@@ -34,4 +34,19 @@ describe("getModel", () => {
       expect(() => select(value)).toThrow('must be "provider:model-id"');
     },
   );
+});
+
+describe("getReasoning", () => {
+  test("has a default for the verifier, which .env can change", () => {
+    expect(getReasoning("verifier", {})).toBe("medium");
+    expect(getReasoning("verifier", { REASONING_VERIFIER: "" })).toBe("medium");
+    expect(getReasoning("verifier", { REASONING_VERIFIER: "low" })).toBe("low");
+    expect(getReasoning("teacher", {})).toBeUndefined();
+  });
+
+  test("rejects an unknown level", () => {
+    expect(() => getReasoning("fast", { REASONING_FAST: "much" })).toThrow(
+      "REASONING_FAST must be one of",
+    );
+  });
 });

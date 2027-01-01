@@ -1,58 +1,72 @@
 // Checks grading and lesson generation with live models: bun run lessons:check
 //
 // It grades three answers to one proof exercise and generates one middle-school
-// and one graduate lesson. The lessons are saved as Markdown for you to read.
+// and one graduate lesson. Each lesson is saved as Markdown for you to read, and
+// every response as JSON. That also happens when the lesson fails.
 // The only database write is the usual llm_calls row for each call.
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { insertLlmCall } from "../src/db/queries/llm-calls";
 import type { Level } from "../src/domain/constants";
 import type { StoredCards } from "../src/domain/lesson";
-import { runTask } from "../src/llm/run";
-import type { TaskOutput } from "../src/llm/tasks";
-import { countWords } from "../src/llm/tasks/shared";
-import { findGaps } from "../src/llm/tasks/verify-lesson";
-import type { Exercise } from "../src/llm/tasks/write-exercises";
+import { type LlmResponse, runTask } from "../src/llm/run";
 import { gradeAnswer } from "../src/server/exercises";
 import { writeLessonCards, writeLessonExercises } from "../src/server/lessons";
+import {
+  type CheckedLesson,
+  countLessonWords,
+  toMarkdown,
+} from "./lesson-report";
 import { PROOF_CASES, PROOF_EXERCISE } from "./proof-cases";
 
 const OUTPUT_DIR = resolve(import.meta.dir, "../.cache/lessons-check");
 
-const CONCEPTS: { title: string; summary: string; level: Level }[] = [
+const CONCEPTS: {
+  title: string;
+  summary: string;
+  level: Level;
+  prerequisites: string[];
+}[] = [
   {
     title: "Absolute Value",
     summary: "The distance of a number from zero on the number line.",
     level: "middle",
+    // The app never expands a middle-school concept.
+    prerequisites: [],
   },
   {
     title: "Hilbert Space",
     summary:
       "A real or complex inner product space that is complete in the norm given by its inner product.",
     level: "grad",
+    prerequisites: [
+      "Inner Product",
+      "Normed Vector Space",
+      "Complete Metric Space",
+    ],
   },
 ];
 
 process.env.LLM_MODE = "live";
 
 let calls = 0;
-/** Filled by `run`, because the app itself does not keep the checklist. */
-let checklists: TaskOutput<"verifyLesson">["checklist"][] = [];
+/** What `run` saw since the current check started. */
+let responses: LlmResponse[] = [];
+let outputs: CheckedLesson["outputs"] = [];
 const run: typeof runTask = async (task, input, options) => {
   const output = await runTask(task, input, {
     ...options,
+    onResponse: (response) => responses.push(response),
     logCall: async (record) => {
       calls += 1;
       const seconds = Math.round(record.durationMs / 1000);
       console.log(
-        `  call ${calls}: ${task}, ${record.model}, ${seconds} s${record.error ? `, rejected: ${record.error}` : ""}`,
+        `  call ${calls}: ${task}, ${record.model}, ${seconds} s, ${record.outputTokens ?? "?"} output tokens${record.error ? `, rejected: ${record.error}` : ""}`,
       );
       await insertLlmCall(record);
     },
   });
-  if (task === "verifyLesson") {
-    checklists.push((output as TaskOutput<"verifyLesson">).checklist);
-  }
+  outputs.push({ task, input, output } as CheckedLesson["outputs"][number]);
   return output;
 };
 
@@ -98,100 +112,66 @@ for (const { name, answer, missed, score } of PROOF_CASES) {
   });
 }
 
-const toMarkdown = (
-  title: string,
-  objectives: string[],
-  cards: StoredCards,
-  exercises: Exercise[],
-) => `# ${title}
-
-${objectives.map((objective, i) => `${i + 1}. ${objective}`).join("\n")}
-
-${cards.hook}
-
-${cards.cards.map((card) => `## ${card.title}\n\n${card.body}`).join("\n\n")}
-
-## Recap
-
-${cards.recap}
-
-${cards.nextPreview ?? ""}
-
-## Corrections by the verifier
-
-${cards.corrections.map(({ section, problem }) => `- Section ${section}: ${problem}`).join("\n") || "None."}
-
-## Checklist of the verifier
-
-${checklists
-  .map(
-    ({ terms, claims }, i) => `Round ${i + 1}, before its corrections:
-
-${terms.map((t) => `- ${t.status}${t.failingCase ? `, failing case ${t.failingCase}` : ""}: \`${t.term}\` (section ${t.card}) \`${t.evidence}\``).join("\n")}
-${claims.map((c) => `- ${c.status}: \`${c.claim}\` (section ${c.card}) \`${c.evidence}\``).join("\n")}`,
-  )
-  .join("\n\n")}
-
-${exercises
-  .map(
-    (e) => `## Exercise ${e.key} (${e.kind}, difficulty ${e.difficulty})
-
-${e.prompt}
-
-${(e.options ?? []).map((option, i) => `${i}. ${option}`).join("\n")}
-
-**Solution.** ${e.answerKey.solution}
-
-${e.rubric.map((r) => `- ${r.id} (${r.points}): ${r.criterion}`).join("\n")}`,
-  )
-  .join("\n\n")}
-`;
-
 await mkdir(OUTPUT_DIR, { recursive: true });
-for (const concept of CONCEPTS) {
+for (const { prerequisites, ...concept } of CONCEPTS) {
   await check(`Lesson: ${concept.title} (${concept.level})`, async () => {
-    checklists = [];
-    const { objectives } = await run("planLessons", {
-      concept,
-      prerequisites: [],
-      background: "",
-    });
-    const input = {
-      concept,
-      objective: objectives[0],
-      earlierObjectives: [],
-      nextObjective: objectives[1] ?? null,
-      background: "",
-      gap: null,
-    };
-    const draft = await writeLessonCards(input, run);
-    const lesson = await writeLessonExercises(input, draft, run);
-    if (!lesson) {
-      return ["the generation stopped early"];
+    responses = [];
+    outputs = [];
+    let objectives: string[] = [];
+    let draft: StoredCards | null = null;
+    let lesson: CheckedLesson["lesson"] = null;
+    let error: string | null = null;
+    try {
+      ({ objectives } = await run("planLessons", {
+        concept,
+        prerequisites,
+        background: "",
+      }));
+      const input = {
+        concept,
+        prerequisites,
+        objective: objectives[0],
+        earlierObjectives: [],
+        nextObjective: objectives[1] ?? null,
+        background: "",
+        gap: null,
+      };
+      draft = await writeLessonCards(input, run);
+      lesson = await writeLessonExercises(input, draft, run);
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
     }
-    const { cards, exercises } = lesson;
-    const file = `${OUTPUT_DIR}/${concept.title.toLowerCase().replaceAll(" ", "-")}.md`;
+    const name = concept.title.toLowerCase().replaceAll(" ", "-");
+    const file = `${OUTPUT_DIR}/${name}.md`;
     await Bun.write(
       file,
-      toMarkdown(concept.title, objectives, cards, exercises),
+      toMarkdown({
+        title: concept.title,
+        prerequisites,
+        objectives,
+        draft,
+        lesson,
+        error,
+        outputs,
+        responses,
+      }),
     );
-    const gaps = checklists.flatMap(findGaps);
-    const words = countWords(
-      [
-        cards.hook,
-        ...cards.cards.flatMap((c) => [c.title, c.body]),
-        cards.recap,
-        cards.nextPreview ?? "",
-      ].join(" "),
+    await Bun.write(
+      `${OUTPUT_DIR}/${name}.json`,
+      JSON.stringify({ error, draft, lesson, responses, outputs }, null, 2),
     );
-    const checks = exercises.filter((e) => e.afterCard !== null).length;
+    console.log(`  saved to ${file} and ${name}.json`);
+    if (!draft || !lesson) {
+      return [error ?? "the generation stopped early"];
+    }
+    const { cards, exercises } = lesson;
+    const quick = exercises.filter((e) => e.afterCard !== null).length;
     console.log(
-      `  ${objectives.length} lessons planned, ${cards.cards.length} cards, ${checks} quick checks, ${cards.corrections.length} corrections`,
+      `  ${objectives.length} lessons planned, ${cards.cards.length} cards, ${quick} quick checks, ${cards.corrections.length} corrections`,
     );
     console.log(
-      `  ${words} words, ${checklists.length} verification rounds, ${gaps.length} gaps found and corrected`,
+      `  ${countLessonWords(draft)} words in the draft, ${countLessonWords(cards)} after the corrections`,
     );
-    console.log(`  saved to ${file}`);
     return [];
   });
 }

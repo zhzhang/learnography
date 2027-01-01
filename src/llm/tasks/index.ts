@@ -5,7 +5,9 @@ import { expandGraph } from "./expand-graph";
 import { gradeAnswer, regradeAnswer } from "./grade-answer";
 import { planLessons } from "./plan-lessons";
 import { resolveSeed } from "./resolve-seed";
-import { verifyLesson } from "./verify-lesson";
+import { rewriteSections } from "./rewrite-sections";
+import { solveExercises } from "./solve-exercises";
+import { verifyCards } from "./verify-cards";
 import { writeCards } from "./write-cards";
 import { writeExercises } from "./write-exercises";
 
@@ -15,7 +17,9 @@ export const tasks = {
   planLessons,
   writeCards,
   writeExercises,
-  verifyLesson,
+  verifyCards,
+  rewriteSections,
+  solveExercises,
   gradeAnswer,
   regradeAnswer,
   diagnoseGap,

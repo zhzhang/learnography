@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { learningDay } from "@/domain/day";
 import {
-  applyCorrections,
   coreStep,
   isRunning,
   lastStep,
@@ -11,6 +10,7 @@ import {
   stepOfSection,
   type StoredCards,
   toSections,
+  withCorrections,
 } from "@/domain/lesson";
 import { targetDifficulty } from "@/domain/practice";
 
@@ -85,37 +85,25 @@ test("only a lesson with a background job is running", () => {
   expect(statuses.filter(isRunning)).toEqual(["generating", "cards_ready"]);
 });
 
-describe("applyCorrections", () => {
-  test("replaces the hook, a card and the recap, and keeps a note of each", () => {
-    const fix = (card: number) => ({
-      card,
-      problem: `p${card}`,
-      replacement: `new ${card}`,
-    });
-    const fixed = applyCorrections(lesson, [fix(0), fix(2), fix(4)]);
-    expect(fixed.hook).toBe("new 0");
-    expect(fixed.cards.map(({ body }) => body)).toEqual(["a", "new 2", "c"]);
-    expect(fixed.cards[1].title).toBe("B");
-    expect(fixed.recap).toBe("new 4");
-    expect(fixed.corrections).toEqual([
+test("corrected sections keep the titles, the preview and earlier notes", () => {
+  const sections = toSections(lesson).map((section, i) => ({
+    ...section,
+    body: `new ${i}`,
+  }));
+  const first = withCorrections(lesson, sections, [{ card: 0, problem: "p0" }]);
+  const fixed = withCorrections(first, sections, [{ card: 4, problem: "p4" }]);
+  expect(fixed).toEqual({
+    ...lesson,
+    hook: "new 0",
+    cards: lesson.cards.map(({ title }, i) => ({
+      title,
+      body: `new ${i + 1}`,
+    })),
+    recap: "new 4",
+    corrections: [
       { section: 0, problem: "p0" },
-      { section: 2, problem: "p2" },
       { section: 4, problem: "p4" },
-    ]);
-  });
-
-  test("keeps the notes of an earlier round", () => {
-    const first = applyCorrections(lesson, [
-      { card: 1, problem: "first", replacement: "x" },
-    ]);
-    const second = applyCorrections(first, [
-      { card: 1, problem: "second", replacement: "y" },
-    ]);
-    expect(second.cards[0].body).toBe("y");
-    expect(second.corrections.map((c) => c.problem)).toEqual([
-      "first",
-      "second",
-    ]);
+    ],
   });
 });
 

@@ -4,8 +4,10 @@ import {
   conceptContext,
   countWords,
   defineTask,
+  DRAFT_WORDS,
   FORMAT_RULES,
-  MAX_LESSON_WORDS,
+  LEVEL_GUIDE,
+  MAX_DRAFT_WORDS,
   RIGOR_RULES,
 } from "./shared";
 
@@ -27,6 +29,8 @@ export const writeCards = defineTask({
   role: "teacher",
   input: z.object({
     concept: conceptContext,
+    /** Titles of concepts that the reader knows. */
+    prerequisites: z.array(z.string()),
     objective: z.string(),
     earlierObjectives: z.array(z.string()),
     nextObjective: z.string().nullable(),
@@ -39,8 +43,9 @@ export const writeCards = defineTask({
 
 - Teach only the given objective.
 - Write a hook, then 3 to 5 short cards, a recap, and a preview of the next lesson. Each card makes one point.
-- Aim for 550 words in total and never exceed ${MAX_LESSON_WORDS}.
+- Aim for 550 words in total and never exceed ${DRAFT_WORDS}, where a formula counts as one word. A reviewer needs the rest of the space. Prefer one example fewer to clipped sentences.
 - Introduce as few definitions as the objective allows, because each one also needs a failing case. When space is short, leave out an extra example before you leave out a definition, a hypothesis, a label or a failing case.
+- The reader knows the listed prerequisites. Do not teach them again.
 - Build on the earlier objectives instead of repeating them.
 - Do not include exercises or questions to answer. They are written separately.
 
@@ -50,7 +55,7 @@ Before you answer, go through your draft once for each rigor rule. List for your
 
 ${FORMAT_RULES}`,
   prompt: ({ gap, ...lesson }) =>
-    `Lesson:\n${asJson(lesson)}${gap ? `\n\nThis lesson is a detour that must close this gap:\n${gap}` : ""}`,
+    `The level of the concept:\n${LEVEL_GUIDE[lesson.concept.level]}\n\nLesson:\n${asJson(lesson)}${gap ? `\n\nThis lesson is a detour that must close this gap:\n${gap}` : ""}`,
   check: ({ hook, cards, recap, nextPreview }) => {
     const text = [
       hook,
@@ -59,8 +64,8 @@ ${FORMAT_RULES}`,
       nextPreview ?? "",
     ].join(" ");
     const words = countWords(text);
-    return words > MAX_LESSON_WORDS
-      ? [`The lesson has ${words} words. The limit is ${MAX_LESSON_WORDS}.`]
+    return words > MAX_DRAFT_WORDS
+      ? [`The lesson has ${words} words. The limit is ${DRAFT_WORDS}.`]
       : [];
   },
 });
