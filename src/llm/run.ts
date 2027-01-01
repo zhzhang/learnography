@@ -1,0 +1,210 @@
+import {
+  type FinishReason,
+  generateText,
+  type LanguageModel,
+  type LanguageModelUsage,
+  type ModelMessage,
+  NoObjectGeneratedError,
+  Output,
+} from "ai";
+import { ZodError } from "zod";
+import { insertLlmCall, type LlmCallRecord } from "../db/queries/llm-calls";
+import { fixtures } from "./fixtures";
+import { getModel } from "./registry";
+import { type TaskInput, type TaskName, type TaskOutput, tasks } from "./tasks";
+import type { TaskDefinition } from "./tasks/shared";
+import { validateOutput } from "./validate";
+
+const MAX_CALLS = 2;
+
+export class LlmOutputError extends Error {
+  constructor(
+    readonly task: TaskName,
+    readonly model: string,
+    readonly issues: string[],
+  ) {
+    super(`${task} (${model}) returned unusable output: ${issues.join("; ")}`);
+    this.name = "LlmOutputError";
+  }
+}
+
+/** For tests: replaces the configured model and the `llm_calls` insert. */
+type Overrides = {
+  model?: LanguageModel;
+  logCall?: (record: LlmCallRecord) => Promise<void>;
+};
+
+type CallResult<Output> =
+  | { ok: true; output: Output }
+  | { ok: false; issues: string[]; text: string | null; retry: boolean };
+
+/**
+ * Runs one LLM task. This is the only function that calls a model.
+ *
+ * It retries once when the output is invalid, with the validation errors in the
+ * conversation. The AI SDK itself retries rate limits and network errors.
+ */
+export async function runTask<N extends TaskName>(
+  task: N,
+  input: TaskInput<N>,
+  overrides: Overrides = {},
+): Promise<TaskOutput<N>> {
+  const definition = tasks[task] as unknown as TaskDefinition<
+    TaskInput<N>,
+    TaskOutput<N>
+  >;
+  const parsedInput = definition.input.parse(input);
+
+  if (readMode() === "fixture") {
+    const output = definition.output.parse(fixtures[task]);
+    const issues = findIssues(definition, output, parsedInput);
+    if (issues.length > 0) {
+      throw new LlmOutputError(task, "fixture", issues);
+    }
+    return output;
+  }
+
+  const { id, model } = overrides.model
+    ? { id: "override", model: overrides.model }
+    : getModel(definition.role);
+  const logCall = overrides.logCall ?? insertLlmCall;
+  const messages: ModelMessage[] = [
+    { role: "user", content: definition.prompt(parsedInput) },
+  ];
+
+  for (let call = 1; ; call += 1) {
+    const result = await callModel(task, definition, parsedInput, {
+      id,
+      model,
+      messages,
+      logCall,
+    });
+    if (result.ok) {
+      return result.output;
+    }
+    if (!result.retry || call === MAX_CALLS) {
+      throw new LlmOutputError(task, id, result.issues);
+    }
+    if (result.text) {
+      messages.push(
+        { role: "assistant", content: result.text },
+        {
+          role: "user",
+          content: `That response was rejected:\n${result.issues.map((issue) => `- ${issue}`).join("\n")}\n\nReturn the complete corrected response.`,
+        },
+      );
+    }
+  }
+}
+
+function readMode(): "live" | "fixture" {
+  const mode = process.env.LLM_MODE;
+  if (mode !== "live" && mode !== "fixture") {
+    throw new Error('LLM_MODE must be "live" or "fixture".');
+  }
+  return mode;
+}
+
+function findIssues<I, O>(
+  definition: TaskDefinition<I, O>,
+  output: O,
+  input: I,
+): string[] {
+  return [
+    ...validateOutput(output),
+    ...(definition.check?.(output, input) ?? []),
+  ];
+}
+
+async function callModel<I, O>(
+  task: TaskName,
+  definition: TaskDefinition<I, O>,
+  input: I,
+  options: {
+    id: string;
+    model: LanguageModel;
+    messages: ModelMessage[];
+    logCall: (record: LlmCallRecord) => Promise<void>;
+  },
+): Promise<CallResult<O>> {
+  const startedAt = performance.now();
+  const log = async (
+    usage: LanguageModelUsage | undefined,
+    error: string | null,
+  ) => {
+    try {
+      await options.logCall({
+        task,
+        model: options.id,
+        inputTokens: usage?.inputTokens,
+        outputTokens: usage?.outputTokens,
+        durationMs: Math.round(performance.now() - startedAt),
+        error,
+      });
+    } catch (cause) {
+      // Losing a log row is better than losing a paid response.
+      console.error(`Could not log the ${task} call to llm_calls:`, describe(cause));
+    }
+  };
+
+  try {
+    const result = await generateText({
+      model: options.model,
+      instructions: definition.instructions,
+      messages: options.messages,
+      output: Output.object({ schema: definition.output }),
+    });
+
+    if (result.finishReason !== "stop") {
+      const stopped = stoppedEarly(result.finishReason, result.rawFinishReason);
+      await log(result.usage, stopped.issues.join("; "));
+      return stopped;
+    }
+
+    const output = result.output as O;
+    const issues = findIssues(definition, output, input);
+    await log(result.usage, issues.length > 0 ? issues.join("; ") : null);
+    return issues.length > 0
+      ? { ok: false, issues, text: result.text, retry: true }
+      : { ok: true, output };
+  } catch (error) {
+    if (NoObjectGeneratedError.isInstance(error)) {
+      // The SDK also parses partial text, so an early stop can end up here.
+      if (error.finishReason !== undefined && error.finishReason !== "stop") {
+        const stopped = stoppedEarly(error.finishReason);
+        await log(error.usage, stopped.issues.join("; "));
+        return stopped;
+      }
+      const issues = describeSchemaError(error);
+      await log(error.usage, issues.join("; "));
+      return { ok: false, issues, text: error.text ?? null, retry: true };
+    }
+    await log(undefined, describe(error));
+    throw error;
+  }
+}
+
+function stoppedEarly(reason: FinishReason, rawReason?: string) {
+  return {
+    ok: false as const,
+    issues: [`the model stopped early (${rawReason ?? reason})`],
+    text: null,
+    // "error" is a failed schema enforcement, which a clean retry can fix.
+    // A length limit or a refusal would only happen again.
+    retry: reason === "error",
+  };
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function describeSchemaError(error: NoObjectGeneratedError): string[] {
+  const validationError = error.cause instanceof Error ? error.cause.cause : null;
+  if (validationError instanceof ZodError) {
+    return validationError.issues.map(
+      (issue) => `${issue.path.join(".") || "response"}: ${issue.message}`,
+    );
+  }
+  return ["the response was not valid JSON"];
+}

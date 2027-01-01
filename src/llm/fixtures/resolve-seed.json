@@ -1,0 +1,13 @@
+{
+  "candidates": [
+    {
+      "title": "Hilbert Space",
+      "aliases": [
+        "complete inner product space"
+      ],
+      "summary": "A real or complex inner product space that is complete in the norm given by its inner product.",
+      "level": "grad",
+      "domain": "functional analysis"
+    }
+  ]
+}

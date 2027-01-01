@@ -1,0 +1,31 @@
+import type { z } from "zod";
+import { checkRole } from "./check-role";
+import { diagnoseGap } from "./diagnose-gap";
+import { expandGraph } from "./expand-graph";
+import { gradeAnswer } from "./grade-answer";
+import { planLessons } from "./plan-lessons";
+import { resolveSeed } from "./resolve-seed";
+import { verifyLesson } from "./verify-lesson";
+import { writeCards } from "./write-cards";
+import { writeExercises } from "./write-exercises";
+
+export const tasks = {
+  resolveSeed,
+  expandGraph,
+  planLessons,
+  writeCards,
+  writeExercises,
+  verifyLesson,
+  gradeAnswer,
+  diagnoseGap,
+  checkTeacher: checkRole("teacher"),
+  checkGrader: checkRole("grader"),
+  checkVerifier: checkRole("verifier"),
+  checkFast: checkRole("fast"),
+};
+
+export type TaskName = keyof typeof tasks;
+export type TaskInput<N extends TaskName> = z.infer<(typeof tasks)[N]["input"]>;
+export type TaskOutput<N extends TaskName> = z.infer<
+  (typeof tasks)[N]["output"]
+>;

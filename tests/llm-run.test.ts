@@ -1,0 +1,244 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { MockLanguageModelV4 } from "ai/test";
+import type { LlmCallRecord } from "@/db/queries/llm-calls";
+import { LlmOutputError, runTask } from "@/llm/run";
+import type { Exercise } from "@/llm/tasks/write-exercises";
+
+const originalMode = process.env.LLM_MODE;
+beforeEach(() => {
+  process.env.LLM_MODE = "live";
+});
+afterEach(() => {
+  if (originalMode === undefined) {
+    delete process.env.LLM_MODE;
+  } else {
+    process.env.LLM_MODE = originalMode;
+  }
+});
+
+type Reply = { text: string; finish?: "stop" | "length" | "error" } | Error;
+
+/** A model that gives each reply in turn, plus a record of what was logged. */
+function setup(...replies: Reply[]) {
+  const logged: LlmCallRecord[] = [];
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => {
+      const reply = replies.shift();
+      if (!reply) {
+        throw new Error("The model was called too often.");
+      }
+      if (reply instanceof Error) {
+        throw reply;
+      }
+      return {
+        content: [{ type: "text", text: reply.text }],
+        finishReason: { unified: reply.finish ?? "stop", raw: undefined },
+        usage: {
+          inputTokens: {
+            total: 10,
+            noCache: 10,
+            cacheRead: undefined,
+            cacheWrite: undefined,
+          },
+          outputTokens: { total: 20, text: 20, reasoning: undefined },
+        },
+        warnings: [],
+      };
+    },
+  });
+  const logCall = async (record: LlmCallRecord) => {
+    logged.push(record);
+  };
+  return { model, logged, overrides: { model, logCall } };
+}
+
+const GOOD = JSON.stringify({ product: 42, formula: "$\\frac{1}{2}$" });
+const WRONG_TYPE = JSON.stringify({ product: "42", formula: "$x$" });
+// A single backslash in JSON: \f becomes a form feed.
+const CORRUPTED = '{"product": 42, "formula": "$\\frac{1}{2}$"}';
+
+describe("runTask, live", () => {
+  test("returns valid output and logs the call", async () => {
+    const { overrides, logged } = setup({ text: GOOD });
+    expect(await runTask("checkFast", {}, overrides)).toEqual({
+      product: 42,
+      formula: "$\\frac{1}{2}$",
+    });
+    expect(logged).toEqual([
+      expect.objectContaining({
+        task: "checkFast",
+        inputTokens: 10,
+        outputTokens: 20,
+        error: null,
+      }),
+    ]);
+  });
+
+  test.each([
+    ["a schema error", WRONG_TYPE, "product"],
+    ["corrupted LaTeX", CORRUPTED, "control character"],
+    ["a failed task check", GOOD.replace("42", "41"), "must be 42"],
+    ["invalid JSON", "Sorry, here it is:", "not valid JSON"],
+  ])("retries once after %s, with the error", async (_name, text, message) => {
+    const { model, overrides, logged } = setup({ text }, { text: GOOD });
+    const output = await runTask("checkFast", {}, overrides);
+
+    expect(output.product).toBe(42);
+    expect(logged.map((record) => record.error)).toEqual([
+      expect.stringContaining(message),
+      null,
+    ]);
+    const retry = model.doGenerateCalls[1].prompt;
+    expect(retry.map((entry) => entry.role)).toEqual([
+      "system",
+      "user",
+      "assistant",
+      "user",
+    ]);
+    expect(JSON.stringify(retry.at(-1))).toContain(message);
+  });
+
+  test("gives up after the second invalid response", async () => {
+    const { overrides, logged } = setup(
+      { text: WRONG_TYPE },
+      { text: WRONG_TYPE },
+    );
+    const error = await runTask("checkFast", {}, overrides).catch((e) => e);
+    expect(error).toBeInstanceOf(LlmOutputError);
+    expect(logged).toHaveLength(2);
+  });
+
+  test("retries a provider enforcement error without the failed turn", async () => {
+    const { model, overrides } = setup(
+      { text: "{", finish: "error" },
+      { text: GOOD },
+    );
+    await runTask("checkFast", {}, overrides);
+    expect(model.doGenerateCalls[1].prompt).toHaveLength(2);
+  });
+
+  test("does not retry a response that hit the length limit", async () => {
+    const { model, overrides } = setup({ text: "{", finish: "length" });
+    const error = await runTask("checkFast", {}, overrides).catch((e) => e);
+    expect(error).toBeInstanceOf(LlmOutputError);
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  test("logs and rethrows an API error", async () => {
+    const { overrides, logged } = setup(new Error("model not found"));
+    const error = await runTask("checkFast", {}, overrides).catch((e) => e);
+    expect(error.message).toBe("model not found");
+    expect(logged[0].error).toBe("model not found");
+  });
+
+  test("keeps the output when logging fails", async () => {
+    const warn = spyOn(console, "error").mockImplementation(() => {});
+    const { model } = setup({ text: GOOD });
+    const output = await runTask("checkFast", {}, {
+      model,
+      logCall: () => Promise.reject(new Error("no database")),
+    });
+    expect(output.product).toBe(42);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+});
+
+test("rejects an unset LLM_MODE instead of spending money", async () => {
+  delete process.env.LLM_MODE;
+  const error = await runTask("resolveSeed", { seed: "x" }).catch((e) => e);
+  expect(error.message).toContain("LLM_MODE");
+});
+
+describe("runTask, fixture", () => {
+  const concept = {
+    title: "Hilbert Space",
+    summary: "A complete inner product space.",
+    level: "grad" as const,
+  };
+
+  beforeEach(() => {
+    process.env.LLM_MODE = "fixture";
+  });
+
+  const publicPart = ({ key, kind, prompt, options }: Exercise) => ({
+    key,
+    kind,
+    prompt,
+    options,
+  });
+
+  test("plays through every task without a key or a database", async () => {
+    const seed = await runTask("resolveSeed", { seed: "hilbert spaces" });
+    expect(seed.candidates).toHaveLength(1);
+    await runTask("expandGraph", {
+      concept,
+      existing: [],
+      maxPrerequisites: 4,
+    });
+    const plan = await runTask("planLessons", {
+      concept,
+      prerequisites: [],
+      background: "",
+    });
+    const { cards } = await runTask("writeCards", {
+      concept,
+      objective: plan.objectives[0],
+      earlierObjectives: [],
+      nextObjective: plan.objectives[1],
+      background: "",
+      gap: null,
+    });
+    const { exercises } = await runTask("writeExercises", {
+      concept,
+      objective: plan.objectives[0],
+      cards,
+      request: "2 quick checks and 1 core exercise",
+      avoid: [],
+    });
+    const verified = await runTask("verifyLesson", {
+      concept,
+      cards,
+      exercises: exercises.map(publicPart),
+    });
+    expect(verified.solutions).toHaveLength(exercises.length);
+
+    const core = exercises.find((exercise) => exercise.key === "core")!;
+    const grade = await runTask("gradeAnswer", {
+      exercise: publicPart(core),
+      solution: core.answerKey.solution,
+      rubric: core.rubric,
+      answer: "$ x $",
+    });
+    const diagnosis = await runTask("diagnoseGap", {
+      concept,
+      exercise: publicPart(core),
+      solution: core.answerKey.solution,
+      attempts: [{ answer: "$ x $", feedback: grade.feedback }],
+      note: null,
+      existing: [],
+    });
+    expect(diagnosis.cause).toBe("prerequisite");
+  });
+
+  test("verifyLesson refuses input that contains an answer key", async () => {
+    const { exercises } = await runTask("writeExercises", {
+      concept,
+      objective: "x",
+      cards: [
+        { title: "a", body: "a" },
+        { title: "b", body: "b" },
+        { title: "c", body: "c" },
+        { title: "d", body: "d" },
+      ],
+      request: "x",
+      avoid: [],
+    });
+    const error = await runTask("verifyLesson", {
+      concept,
+      cards: [],
+      exercises,
+    }).catch((e) => e);
+    expect(error.message).toContain("answerKey");
+  });
+});

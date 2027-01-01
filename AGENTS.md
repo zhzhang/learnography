@@ -2,7 +2,7 @@
 
 A single-user app that turns a STEM concept into rigorous 10-minute lessons, LLM-graded exercises and a prerequisite graph. Next.js App Router, React, strict TypeScript, Tailwind 4, managed with Bun.
 
-Only the Typst answer input exists so far. Rules marked "planned" apply when that part is built.
+The Typst answer input, the database schema and the LLM layer exist so far. Rules marked "planned" apply when that part is built.
 
 ## Commands
 
@@ -13,19 +13,45 @@ bun test
 bunx tsc --noEmit
 bun run lint
 bun run build
+bun run llm:check    # one small paid call per model role, needs .env
 ```
 
-Run the last four before you finish a change. Use Bun for everything: the owner's shell has no `node` on its PATH.
+Run the tests, types, lint and build before you finish a change. Use Bun for everything: the owner's shell has no `node` on its PATH.
 
-The Supabase CLI is pinned to 3.8.0 as a dev dependency. Run it with `bunx supabase`. There is no Supabase project setup in the repo yet.
+Copy `.env.example` to `.env` and fill it in. With `LLM_MODE=fixture`, the LLM layer needs no keys and no database.
 
 ## Rules
 
-- **One LLM entry point (planned).** `runTask` in `src/llm/run.ts` is the only function that calls a model. Models are chosen in `.env`, not in code.
+- **One LLM entry point.** `runTask` in `src/llm/run.ts` is the only function that calls a model. Models are chosen in `.env`, not in code.
 - **Pure domain code (planned).** Files in `src/domain/` do no I/O: no database, network, clock or environment reads. Pass those values in. Everything there has unit tests.
 - **Graph rules live in code (planned).** `src/domain/graph.ts` enforces them, never a prompt. Reject self-edges, duplicates and any edge that creates a cycle. Match a new concept on normalized title and aliases before creating it. Insert in one transaction that holds `pg_advisory_xact_lock`.
 - **No answer keys on the client (planned).** Never send an answer key or rubric to the browser before the exercise is graded. This includes Server Component props and Server Action results.
 - **Mutations (planned)** go through Server Actions in `src/server/actions/`.
+
+## Database
+
+- `src/db/schema.ts` is the source of truth. Every table ends with `.enableRLS()` and has no policies, which closes Supabase's public Data API. The server connects through `DATABASE_URL`, as the table owner. Get the connection from `getDb()`.
+- To change the schema, edit it and run `bun run db:generate --name <change>`. Review the SQL. For data, add `--custom` to get an empty migration. Never edit a migration that was pushed.
+- The Supabase CLI applies the migrations. It is pinned to 3.8.0 and targets the **local** database unless you pass `--remote`:
+
+```bash
+bunx supabase link --project-ref <ref>     # once per checkout
+bunx supabase db push --remote --dry-run
+bunx supabase db push --remote
+```
+
+- Migrations must have different timestamps, because Supabase uses them as versions. Generate them at least a second apart.
+- `exercises.answer_key` and `exercises.rubric` are private. Name the columns when you select exercises for the browser.
+- `xp_events` and `streak_days` are append-only. Compute totals and streaks from them.
+
+## LLM layer
+
+- Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`.
+- `runTask` validates the schema, every formula (`validate.ts`) and `check`. It retries once with the errors, then throws `LlmOutputError`. It logs each live call to `llm_calls`.
+- In output schemas, use `.nullable()` instead of optional fields and unions. Providers support those differently.
+- Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst.
+- Code computes scores. `gradeAnswer` only marks rubric items.
+- `verifyLesson` must not see answer keys. Its input schema rejects them.
 
 ## Typst input
 
