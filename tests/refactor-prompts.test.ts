@@ -12,6 +12,7 @@ const concept = (id: string, title: string) => ({
   prerequisites: [] as string[],
   dependents: [] as string[],
   lessons: [],
+  finishedExercises: [] as { id: string; kind: "proof"; prompt: string }[],
 });
 
 const scope = {
@@ -21,6 +22,9 @@ const scope = {
       ...concept("dft", "Discrete Fourier Transform"),
       prerequisites: ["complex"],
       dependents: ["fft"],
+      finishedExercises: [
+        { id: "energy", kind: "proof" as const, prompt: "Prove that ..." },
+      ],
     },
   ],
   others: [
@@ -43,6 +47,14 @@ const extract: RefactorChange = {
   kind: "extract",
   sourceIds: ["dft"],
   targets: [kept, parseval],
+  exercises: [
+    {
+      exerciseId: "energy",
+      existingConceptId: null,
+      newTitle: parseval.title,
+      reason: "r",
+    },
+  ],
   reason: "r",
 };
 
@@ -77,6 +89,65 @@ describe("proposeRefactor", () => {
     ],
   ])("rejects %s", (_name, change) => {
     expect(check({ ...extract, ...change })).not.toEqual([]);
+  });
+});
+
+describe("the finished exercises in a proposal", () => {
+  const place = (
+    existingConceptId: string | null,
+    newTitle: string | null,
+  ) => ({ exerciseId: "energy", existingConceptId, newTitle, reason: "r" });
+  const check = (...exercises: RefactorChange["exercises"]) =>
+    proposeRefactor.check!(
+      { reply: "r", changes: [{ ...extract, exercises }] },
+      { ...scope, history: [] },
+    );
+
+  test.each([
+    ["the source", place("dft", null)],
+    ["a concept outside the change", place("fft", null)],
+    ["no concept", place(null, null)],
+  ])("can belong to %s", (_name, exercise) => {
+    expect(check(exercise)).toEqual([]);
+  });
+
+  test.each([
+    ["left out", []],
+    ["listed twice", [place("dft", null), place("dft", null)]],
+    ["in two concepts", [place("dft", parseval.title)]],
+    ["in an unknown concept", [place("nope", null)]],
+    ["in a target that does not exist", [place(null, "Plancherel Theorem")]],
+  ])("cannot be %s", (_name, exercises) => {
+    expect(check(...exercises)).toHaveLength(1);
+  });
+
+  test.each([
+    ["in the same change", []],
+    ["in another change", [{ ...extract, exercises: [place("dup", null)] }]],
+  ])("cannot go to a concept that is merged away %s", (_name, more) => {
+    const merge: RefactorChange = {
+      kind: "merge",
+      sourceIds: more.length > 0 ? ["dup", "copy"] : ["dft", "copy"],
+      targets: [{ ...kept, existingConceptId: "copy", title: "DFT" }],
+      exercises: more.length > 0 ? [] : [place("dft", null)],
+      reason: "r",
+    };
+    expect(
+      proposeRefactor.check!(
+        { reply: "r", changes: [merge, ...more] },
+        {
+          ...scope,
+          concepts: [
+            ...scope.concepts,
+            concept("copy", "DFT"),
+            concept("dup", "Finite Fourier Transform"),
+          ],
+          history: [],
+        },
+      ),
+    ).toEqual([
+      expect.stringContaining("is not a listed concept that remains"),
+    ]);
   });
 });
 
