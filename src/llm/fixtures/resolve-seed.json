@@ -1,13 +1,76 @@
-{
-  "candidates": [
-    {
-      "title": "Hilbert Space",
-      "aliases": [
-        "complete inner product space"
-      ],
-      "summary": "A real or complex inner product space that is complete in the norm given by its inner product.",
-      "level": "grad",
-      "domain": "functional analysis"
+[
+  {
+    "for": [
+      "Hilbert Space",
+      "Hilbert Spaces"
+    ],
+    "output": {
+      "candidates": [
+        {
+          "title": "Hilbert Space",
+          "aliases": [
+            "complete inner product space"
+          ],
+          "summary": "A real or complex inner product space that is complete in the norm given by its inner product.",
+          "level": "grad",
+          "domain": "functional analysis"
+        }
+      ]
     }
-  ]
-}
+  },
+  {
+    "for": [
+      "Banach Space",
+      "Banach Spaces"
+    ],
+    "output": {
+      "candidates": [
+        {
+          "title": "Banach Space",
+          "aliases": [
+            "complete normed vector space"
+          ],
+          "summary": "A real or complex normed vector space that is complete in the metric given by its norm.",
+          "level": "grad",
+          "domain": "functional analysis"
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Normal"
+    ],
+    "output": {
+      "candidates": [
+        {
+          "title": "Normal Distribution",
+          "aliases": [
+            "Gaussian distribution"
+          ],
+          "summary": "The probability distribution on the real line with density $\\frac{1}{\\sigma\\sqrt{2\\pi}} e^{-(x-\\mu)^2/(2\\sigma^2)}$, where $\\mu$ is the mean and $\\sigma > 0$ is the standard deviation.",
+          "level": "undergrad",
+          "domain": "probability theory"
+        },
+        {
+          "title": "Normal Subgroup",
+          "aliases": [
+            "invariant subgroup"
+          ],
+          "summary": "A subgroup $N$ of a group $G$ such that $gNg^{-1} = N$ for every $g \\in G$.",
+          "level": "undergrad",
+          "domain": "abstract algebra"
+        },
+        {
+          "title": "Normal Vector",
+          "aliases": [
+            "surface normal"
+          ],
+          "summary": "A nonzero vector that is perpendicular to a given line, plane or surface at a point.",
+          "level": "high",
+          "domain": "geometry"
+        }
+      ]
+    }
+  }
+]
