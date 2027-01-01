@@ -91,6 +91,8 @@ export const verifyCards = defineTask({
 
 Judge as the reader: a learner at the level of the concept who knows the listed prerequisites, everything that is usually taught before them, and the earlier lessons. Most lessons need few changes or none. A correct lesson that you leave alone is a good result.
 
+A lesson teaches one topic and names other topics instead of teaching them. A named result other than the concept, stated correctly and labelled as stated without proof, is "labelled": never ask for its proof or for more teaching of it. A one-sentence reminder of another topic needs no failing case. A pointer to a topic that no definition, theorem or proof here rests on needs no explanation. A wrong statement about another topic is still "false".
+
 First the checklist. It is a working list, so keep each entry to a few words.
 - Terms: each technical term, symbol, named object and informal name that a definition, theorem or proof uses. "explained": the lesson says what it means. "known": the reader knows it. "gap": neither. A property that the lesson defines, tests or proves is never "known", not even under a second name.
 - Claims: each theorem, each general statement, also in the introduction and the recap, and each fact that a proof or an example rests on. "proved", "labelled" (the lesson says that it is stated without proof), "known" (the reader uses it without a second thought, or can check it in one line), "gap" (it needs a proof or a label), or "false" (not true as written, or true only under a condition that is not named).

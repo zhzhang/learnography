@@ -35,6 +35,7 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 - Only `src/db/queries/graph.ts` writes concepts and edges. Each write loads the graph and inserts in one transaction that holds the advisory lock. Call the model before the transaction, never inside it.
 - Self-edges, duplicates and edges that close a cycle are skipped and logged. The rest of the list is kept.
 - A new concept is matched on normalized title and aliases first. One of the two titles must be involved: a shared alias alone does not match, because "scalar product" names both the dot product and the inner product.
+- A concept is one atomic topic, about one Wikipedia page, and a named identity or theorem is its own concept. `SCOPE_RULES` in `src/llm/tasks/shared.ts` says this for the prompts. A lesson names other topics instead of teaching them.
 - `slug` is the normalized title, so its unique constraint backs up the title match. It is not a URL. Pages use the id.
 - `seedGraph` in `src/server/seed.ts` adds the target and two levels, with at most 12 new concepts. `expanded_at` stays null when a concept has no prerequisites yet, and `expandConcept` can add them later.
 - Concepts at level `middle` are foundational and never expand.

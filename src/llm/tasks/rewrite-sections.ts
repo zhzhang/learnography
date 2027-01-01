@@ -44,6 +44,7 @@ export const rewriteSections = defineTask({
 - Keep the rest of the card as it is, as far as the space allows. The other cards stay unchanged and must still fit.
 - All cards together must stay within maxWords, where a formula counts as one word. To make room, shorten an extra example or a repetition, never a definition, a hypothesis or a proof step.
 - The suggestions are the reviewer's own. They may be too long or not fit the text.
+- Do not fix a problem by teaching another topic. When a step needs a named result other than the concept, state it in one sentence and label it.
 - Do not write about the change.
 
 ${RIGOR_RULES}
