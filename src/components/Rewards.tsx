@@ -45,7 +45,7 @@ export function Rewards({
       ) : null}
       {freezes.earned ? (
         <p className="text-sm">
-          You earned a streak freeze today. It covers a missed day by itself.
+          You earned a streak freeze. It covers a missed day by itself.
         </p>
       ) : null}
     </div>

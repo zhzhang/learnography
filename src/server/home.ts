@@ -10,7 +10,12 @@ import {
   type OpenSessionRow,
 } from "../db/queries/motivation";
 import { LEARNER_ID } from "../domain/constants";
-import { pickConcept, pickSession } from "../domain/continue";
+import {
+  type ConceptCandidate,
+  needsPractice,
+  pickConcept,
+  pickSession,
+} from "../domain/continue";
 import { learningDay } from "../domain/day";
 import { type LessonStatus, stepAt } from "../domain/lesson";
 import { availableCards } from "../domain/review";
@@ -29,6 +34,8 @@ export type ContinueTarget =
     }
   /** The next lesson of a concept. It opens with a Server Action. */
   | { kind: "start"; conceptId: string; title: string; planned: boolean }
+  /** The lessons are done, but the concept is not mastered. */
+  | { kind: "practice"; href: string; title: string }
   | { kind: "review" };
 
 export type HomeView = {
@@ -65,7 +72,7 @@ function describePlace(
   }
 }
 
-function toTarget(session: OpenSessionRow): ContinueTarget {
+function resume(session: OpenSessionRow): ContinueTarget {
   const { id, lesson, concept, currentStep, detour } = session;
   if (!lesson || !concept) {
     return { kind: "review" };
@@ -79,6 +86,22 @@ function toTarget(session: OpenSessionRow): ContinueTarget {
     place: describePlace(currentStep, lesson.cards?.cards, lesson.status),
   };
 }
+
+const goOn = (
+  concept: ConceptCandidate & { conceptId: string; title: string },
+): ContinueTarget =>
+  needsPractice(concept)
+    ? {
+        kind: "practice",
+        href: `/concepts/${concept.conceptId}#practice`,
+        title: concept.title,
+      }
+    : {
+        kind: "start",
+        conceptId: concept.conceptId,
+        title: concept.title,
+        planned: concept.lessonsPlanned > 0,
+      };
 
 export async function loadHome({
   db = getDb(),
@@ -100,14 +123,9 @@ export async function loadHome({
   const concept = pickConcept(candidates);
   return {
     target: session
-      ? toTarget(session)
+      ? resume(session)
       : concept
-        ? {
-            kind: "start",
-            conceptId: concept.conceptId,
-            title: concept.title,
-            planned: concept.lessonsPlanned > 0,
-          }
+        ? goOn(concept)
         : due > 0
           ? { kind: "review" }
           : null,

@@ -83,6 +83,20 @@ function Continue({ target }: { target: ContinueTarget }) {
           }
         />
       );
+    case "practice":
+      return (
+        <ContinueCard
+          eyebrow="Practice"
+          title={target.title}
+          button={
+            <Link href={target.href} className={PRIMARY_BUTTON}>
+              Continue
+            </Link>
+          }
+        >
+          The lessons are done. Exercises are what is left to master it.
+        </ContinueCard>
+      );
     case "review":
       return (
         <ContinueCard

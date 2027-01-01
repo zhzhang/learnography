@@ -38,6 +38,7 @@ async function Finished({ params }: Pick<Props, "params">) {
     redirect(`/learn/${sessionId}`);
   }
   const { mastery } = summary;
+  const state = lesson?.state;
   const hasNext =
     mastery !== null && mastery.lessonsDone < mastery.lessonsPlanned;
   return (
@@ -64,7 +65,13 @@ async function Finished({ params }: Pick<Props, "params">) {
         <Rewards summary={summary} />
       </section>
 
-      {mastery ? <MasteryGoal mastery={mastery} /> : null}
+      {state === "mastered" ? (
+        <p className="font-medium text-emerald-800 dark:text-emerald-300">
+          You have mastered this concept. It comes back in short reviews.
+        </p>
+      ) : mastery ? (
+        <MasteryGoal mastery={mastery} />
+      ) : null}
 
       <div className="flex flex-wrap items-start gap-3">
         {lesson && hasNext ? (
@@ -82,7 +89,7 @@ async function Finished({ params }: Pick<Props, "params">) {
             href={`/concepts/${lesson.conceptId}`}
             className={SECONDARY_BUTTON}
           >
-            {hasNext || mastery?.mastered ? "Open the concept" : "Practice more"}
+            {hasNext || state === "mastered" ? "Open the concept" : "Practice more"}
           </Link>
         ) : null}
       </div>

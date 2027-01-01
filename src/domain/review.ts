@@ -15,6 +15,7 @@ const RATINGS = {
   easy: Rating.Easy,
 } as const;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 /** About two minutes. */
 const MAX_CARDS = 5;
 /** A session with fewer due cards takes the next ones early. */
@@ -51,7 +52,14 @@ export async function rateCard(
   grade: ReviewGrade,
   now: Date,
 ): Promise<FsrsCard> {
-  return (await scheduler).review({ card, grade: RATINGS[grade], now }).card;
+  const { card: next } = (await scheduler).review({
+    card,
+    grade: RATINGS[grade],
+    now,
+  });
+  // For a forgotten card, the interval can be a few minutes.
+  const tomorrow = new Date(now.getTime() + DAY_MS);
+  return next.dueAt < tomorrow ? { ...next, dueAt: tomorrow } : next;
 }
 
 /**

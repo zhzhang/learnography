@@ -30,7 +30,7 @@ export function PracticeSection({
 }) {
   const [results, setResults] = useState<Record<string, ExerciseProgress>>({});
   return (
-    <section className="flex flex-col gap-4">
+    <section id="practice" className="flex scroll-mt-6 flex-col gap-4">
       <h2 className="text-lg font-semibold">Practice</h2>
       <AddForm conceptId={conceptId} />
       {exercises.length > 0 ? (

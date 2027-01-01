@@ -12,6 +12,7 @@ import {
   sql,
   sum,
 } from "drizzle-orm";
+import type { LearnerConceptState } from "../../domain/constants";
 import type { ConceptCandidate, OpenSession } from "../../domain/continue";
 import { type Mastery, readMastery } from "../../domain/mastery";
 import {
@@ -255,6 +256,8 @@ export type FinishedSession = {
     kind: "core" | "detour";
     conceptId: string;
     title: string;
+    /** The state of its concept. */
+    state: LearnerConceptState | null;
     objective: string;
   } | null;
 };
@@ -273,12 +276,20 @@ export async function getFinishedSession(
         kind: lessons.kind,
         conceptId: lessons.conceptId,
         title: sql<string>`${concepts.title}`,
+        state: sql<LearnerConceptState | null>`${learnerConcepts.state}`,
         objective: lessons.objective,
       },
     })
     .from(learningSessions)
     .leftJoin(lessons, eq(lessons.id, learningSessions.lessonId))
     .leftJoin(concepts, eq(concepts.id, lessons.conceptId))
+    .leftJoin(
+      learnerConcepts,
+      and(
+        eq(learnerConcepts.conceptId, lessons.conceptId),
+        eq(learnerConcepts.learnerId, learnerId),
+      ),
+    )
     .where(
       and(
         eq(learningSessions.id, id),

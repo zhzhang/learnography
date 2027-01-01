@@ -8,6 +8,7 @@ import { PracticeSection } from "@/components/PracticeSection";
 import { RichText } from "@/components/RichText";
 import { StartLessonButton } from "@/components/StartLessonButton";
 import { StateBadge } from "@/components/StateBadge";
+import { MUTED } from "@/components/ui";
 import { getDb } from "@/db/client";
 import { getProgress, listAddedExercises } from "@/db/queries/exercises";
 import {
@@ -15,9 +16,14 @@ import {
   listNeighbors,
   type Neighbor,
 } from "@/db/queries/graph";
-import { type LessonSummary, listLessonSummaries } from "@/db/queries/lessons";
+import {
+  getLearner,
+  type LessonSummary,
+  listLessonSummaries,
+} from "@/db/queries/lessons";
 import { getMastery } from "@/db/queries/motivation";
 import { LEARNER_ID, type Level } from "@/domain/constants";
+import { learningDay } from "@/domain/day";
 import { currentVersions } from "@/domain/stuck";
 
 const LEVEL_LABELS: Record<Level, string> = {
@@ -32,6 +38,11 @@ const LEVEL_LABELS: Record<Level, string> = {
 const loadConcept = cache(async (id: string) =>
   z.uuid().safeParse(id).success ? getConcept(getDb(), LEARNER_ID, id) : null,
 );
+
+const formatDay = (date: Date, timezone: string) =>
+  new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(
+    new Date(learningDay(date, timezone)),
+  );
 
 type Props = PageProps<"/concepts/[id]">;
 
@@ -62,13 +73,15 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
     notFound();
   }
   const db = getDb();
-  const [prerequisites, dependents, lessons, practice, mastery] = await Promise.all([
-    listNeighbors(db, concept.id, "prerequisites"),
-    listNeighbors(db, concept.id, "dependents"),
-    listLessonSummaries(db, LEARNER_ID, concept.id),
-    listAddedExercises(db, concept.id),
-    getMastery(db, LEARNER_ID, concept.id),
-  ]);
+  const [prerequisites, dependents, lessons, practice, mastery, learner] =
+    await Promise.all([
+      listNeighbors(db, concept.id, "prerequisites"),
+      listNeighbors(db, concept.id, "dependents"),
+      listLessonSummaries(db, LEARNER_ID, concept.id),
+      listAddedExercises(db, concept.id),
+      getMastery(db, LEARNER_ID, concept.id),
+      getLearner(db, LEARNER_ID),
+    ]);
   const progress = await getProgress(
     db,
     LEARNER_ID,
@@ -95,7 +108,13 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
         <div className="text-lg leading-relaxed">
           <RichText>{concept.summary}</RichText>
         </div>
-        {concept.state === "learning" ? <MasteryGoal mastery={mastery} /> : null}
+        {concept.state === "learning" ? (
+          <MasteryGoal mastery={mastery} />
+        ) : concept.dueAt ? (
+          <p className={MUTED}>
+            Next review: {formatDay(concept.dueAt, learner.timezone)}
+          </p>
+        ) : null}
       </header>
 
       <Lessons conceptId={concept.id} lessons={lessons} />

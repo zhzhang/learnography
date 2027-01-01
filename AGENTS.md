@@ -2,8 +2,6 @@
 
 A single-user app that turns a STEM concept into rigorous 10-minute lessons, LLM-graded exercises and a prerequisite graph. Next.js App Router, React, strict TypeScript, Tailwind 4, managed with Bun.
 
-The Typst answer input, the database schema, the LLM layer, seeding, the knowledge graph, lessons, grading and detours exist so far. Streaks, XP, mastery, reviews and the home screen are not built yet.
-
 ## Commands
 
 ```bash
@@ -69,7 +67,17 @@ The learner sees a detour as a "side quest". The code says `detour`.
 - A variant is an exercise with `variant_of_id`. It is written in advance, so always filter a list with `currentVersions` before you show it. `compareVariant` checks that it has the same idea, the same kinds of step and about the same length of solution, and no new concept. It may see the original and its key. The solver still must not see the variant's key. A mismatch is written again once. If that fails too, the original stays.
 - Next.js keeps the pages that the learner left. Call `refresh()` in an action that opens or ends a detour.
 
-For streaks, XP and the home screen: give credit for a detour only when its status is `passed`, not `already_known`. "Continue" must skip sessions of detours that are over, because "I already know this" leaves the session open.
+## Motivation
+
+- There are no hearts, lockouts or countdown timers. After a broken streak, the text stays neutral.
+- The rules are in `src/domain/`: `day.ts`, `streak.ts`, `xp.ts`, `mastery.ts`, `review.ts` and `continue.ts`. `src/db/queries/motivation.ts` stores the results.
+- Use `learningDay` for every "today". The day ends at 3 a.m. in `learners.timezone`, which has no setting in the app yet.
+- Give credit inside `withLearnerLock`, in the transaction of the change that earns it. `xp_events` allows one row per reason and source, and `streak_days` one per day. `source_id` is the lesson, the detour, the exercise (`correct_answer`) or the attempt (`serious_attempt`).
+- A completed lesson, a completed review and a detour with status `passed` count for the day. A detour that is `already_known` earns nothing. Reviews earn no XP.
+- `readStreak` replays the saved days and applies freezes to missed ones, so there is no daily job. The next completed session saves the freezes that were used.
+- Mastery needs every planned lesson and an average of 0.8 on the last three exercises. Quick checks do not count. An exercise and its variants count as one.
+- A concept gets its FSRS card when it is mastered. It is never reviewed twice on one learning day. A review session with fewer than three due cards takes the next ones early.
+- "Continue" opens the session with the latest `last_active_at`. Touch it when the learner does something in a session. It skips detours that are over, because "I already know this" leaves their session open.
 
 ## Database
 
@@ -85,7 +93,7 @@ bunx supabase db push --remote
 
 - Migrations must have different timestamps, because Supabase uses them as versions. Generate them at least a second apart.
 - `exercises.answer_key` and `exercises.rubric` are private. Name the columns when you select exercises for the browser.
-- `xp_events` and `streak_days` are append-only. Compute totals and streaks from them.
+- `xp_events` and `streak_days` are append-only. Compute totals and streaks from them, and never store a total.
 
 ## LLM layer
 

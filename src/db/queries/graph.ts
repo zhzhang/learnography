@@ -211,9 +211,15 @@ export async function getConcept(
   db: Db,
   learnerId: string,
   conceptId: string,
-): Promise<(Concept & { state: LearnerConceptState }) | null> {
+): Promise<
+  (Concept & { state: LearnerConceptState; dueAt: Date | null }) | null
+> {
   const [row] = await db
-    .select({ concept: concepts, state: learnerConcepts.state })
+    .select({
+      concept: concepts,
+      state: learnerConcepts.state,
+      dueAt: learnerConcepts.dueAt,
+    })
     .from(concepts)
     .leftJoin(
       learnerConcepts,
@@ -223,7 +229,9 @@ export async function getConcept(
       ),
     )
     .where(eq(concepts.id, conceptId));
-  return row ? { ...row.concept, state: row.state ?? "unknown" } : null;
+  return row
+    ? { ...row.concept, state: row.state ?? "unknown", dueAt: row.dueAt }
+    : null;
 }
 
 /** What a diagnosis may and may not name as a prerequisite of a concept. */

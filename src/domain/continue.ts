@@ -35,18 +35,24 @@ export type ConceptCandidate = {
   lastActiveAt: Date;
 };
 
-/** The concept whose next lesson to start when no session is open. */
+/**
+ * The concept to go on with when no session is open. Without a lesson left, it
+ * still needs practice before it is mastered.
+ */
 export const pickConcept = <C extends ConceptCandidate>(
   concepts: C[],
 ): C | null =>
   newest(
     concepts.filter(
-      ({ state, lessonsPlanned, lessonsDone }) =>
-        state !== "known" &&
-        state !== "mastered" &&
-        (lessonsPlanned === 0 || lessonsDone < lessonsPlanned),
+      ({ state }) => state !== "known" && state !== "mastered",
     ),
   );
+
+export const needsPractice = ({
+  lessonsPlanned,
+  lessonsDone,
+}: ConceptCandidate): boolean =>
+  lessonsPlanned > 0 && lessonsDone >= lessonsPlanned;
 
 const newest = <T extends { lastActiveAt: Date }>(items: T[]): T | null =>
   items.reduce<T | null>(
