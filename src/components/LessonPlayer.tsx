@@ -235,12 +235,12 @@ function Panes({ view, cards }: { view: LessonView; cards: StoredCards }) {
         />
       ) : null}
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid min-w-0 items-start gap-6 lg:grid-cols-2">
         <article
           ref={tutorialRef}
           data-lesson-pane="tutorial"
           aria-label="Tutorial"
-          className="flex flex-col gap-8 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2"
+          className="flex min-w-0 flex-col gap-8 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2"
         >
           {sections.map(({ title, body, index }) => (
             <Section
@@ -263,11 +263,11 @@ function Panes({ view, cards }: { view: LessonView; cards: StoredCards }) {
         <section
           data-lesson-pane="exercises"
           aria-label="Exercises"
-          className="flex flex-col gap-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+          className="flex min-w-0 flex-col gap-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
         >
           {status === "ready" ? (
             exercises.map((exercise) => (
-              <div key={exercise.id} id={`exercise-${exercise.id}`}>
+              <div key={exercise.id} id={`exercise-${exercise.id}`} className="min-w-0">
                 <ExerciseCard
                   exercise={exercise}
                   label={

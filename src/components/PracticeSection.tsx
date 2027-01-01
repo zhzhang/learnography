@@ -35,7 +35,7 @@ export function PracticeSection({
 }) {
   const [results, setResults] = useState<Record<string, ExerciseProgress>>({});
   return (
-    <section id="practice" className="flex scroll-mt-6 flex-col gap-4">
+    <section id="practice" className="flex min-w-0 scroll-mt-6 flex-col gap-4">
       <h2 className="text-lg font-semibold">Practice</h2>
       <AddForm conceptId={conceptId} />
       {exercises.length > 0 ? (
@@ -89,7 +89,7 @@ function PracticeItem({
   const label = `Practice · difficulty ${exercise.difficulty} of 5`;
 
   return (
-    <li id={`exercise-${exercise.id}`} className="flex scroll-mt-6 flex-col gap-3">
+    <li id={`exercise-${exercise.id}`} className="flex min-w-0 scroll-mt-6 flex-col gap-3">
       {open ? (
         <ExerciseCard
           exercise={exercise}

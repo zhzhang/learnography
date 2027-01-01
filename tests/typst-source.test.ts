@@ -37,6 +37,20 @@ describe("toPreviewSource", () => {
     expect(toPreviewSource("formula", "  ")).toBeNull();
     expect(toPreviewSource("proof", "\n")).toBeNull();
   });
+
+  test("sets the proof page to the preview width", () => {
+    expect(toPreviewSource("proof", "Let $x$.", 420)).toStartWith(
+      "#set page(width: 420pt, height: auto, margin: 8pt); #set text(size: 18pt)\n",
+    );
+  });
+
+  test("does not shrink the proof page below the minimum width", () => {
+    expect(toPreviewSource("proof", "Let $x$.", 40)).toContain("width: 160pt");
+  });
+
+  test("leaves a formula page as wide as its content", () => {
+    expect(toPreviewSource("formula", "a/b", 420)).toContain("width: auto");
+  });
 });
 
 describe("insertSnippet", () => {

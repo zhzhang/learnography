@@ -145,7 +145,7 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
   return (
     <article
       aria-label={label}
-      className="flex flex-col gap-5 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800"
+      className="flex min-w-0 flex-col gap-5 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800"
     >
       <header className="flex flex-col gap-3">
         <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">

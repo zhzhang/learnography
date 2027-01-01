@@ -10,8 +10,30 @@ const STATUS_TEXT: Record<TypstCompileState["status"], string> = {
   error: "Does not compile",
 };
 
+/** typst.ts puts the page size on the root `<svg>` as unitless pixels. */
+export function svgPixelSize(
+  svg: string,
+): { width: number; height: number } | undefined {
+  const root = svg.match(/<svg\b[^>]*>/)?.[0];
+  if (!root) {
+    return undefined;
+  }
+  const width = Number(root.match(/\bwidth="([\d.]+)"/)?.[1]);
+  const height = Number(root.match(/\bheight="([\d.]+)"/)?.[1]);
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    return undefined;
+  }
+  return { width, height };
+}
+
 function SvgImage({ svg, stale }: { svg: string; stale: boolean }) {
   const ref = useRef<HTMLImageElement>(null);
+  const size = svgPixelSize(svg);
 
   // An <img> cannot run scripts from the SVG, unlike injected markup.
   useEffect(() => {
@@ -30,16 +52,49 @@ function SvgImage({ svg, stale }: { svg: string; stale: boolean }) {
     <img
       ref={ref}
       alt="Rendered answer"
-      className={`max-w-full rounded bg-white ${stale ? "opacity-50" : ""}`}
+      width={size?.width}
+      height={size?.height}
+      // Tailwind's reset sets max-width: 100% on images, which would shrink the
+      // preview to the box. Keep the compiled size and let a wide formula scroll.
+      className={`h-auto max-w-none rounded bg-white ${stale ? "opacity-50" : ""}`}
     />
   );
 }
 
-export function TypstPreview({ status, svg, error }: TypstCompileState) {
+export function TypstPreview({
+  status,
+  svg,
+  error,
+  onWidth,
+}: TypstCompileState & { onWidth?: (width: number) => void }) {
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section || !onWidth) {
+      return;
+    }
+    const report = () => {
+      const style = getComputedStyle(section);
+      const width =
+        section.clientWidth -
+        Number.parseFloat(style.paddingLeft) -
+        Number.parseFloat(style.paddingRight);
+      if (width > 0) {
+        onWidth(Math.floor(width));
+      }
+    };
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, [onWidth]);
+
   return (
     <section
+      ref={sectionRef}
       aria-label="Preview"
-      className="flex min-h-40 flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+      className="flex min-h-40 min-w-0 max-w-full flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
     >
       <div className="flex items-center justify-between gap-3 text-sm">
         <h2 className="font-medium">Preview</h2>
@@ -58,7 +113,7 @@ export function TypstPreview({ status, svg, error }: TypstCompileState) {
       ) : null}
 
       {svg ? (
-        <div className="overflow-x-auto">
+        <div className="max-w-full min-w-0 overflow-x-auto">
           <SvgImage svg={svg} stale={error !== null} />
         </div>
       ) : null}
