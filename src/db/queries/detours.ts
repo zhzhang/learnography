@@ -32,6 +32,7 @@ import {
 import { toExerciseRow, toStuckEvent } from "./exercises";
 import type { Concept } from "./graph";
 import { type LessonJob, openSession } from "./lessons";
+import { awardXp, recordActiveDay } from "./motivation";
 
 /**
  * Runs a change to the attempts and detours of a learner alone. What a change may
@@ -177,7 +178,7 @@ export async function insertDetour(
       generationStartedAt: now,
     })
     .returning();
-  await openSession(tx, { learnerId, lesson, localDate: input.localDate });
+  await openSession(tx, { learnerId, lesson, now, localDate: input.localDate });
   const [{ id }] = await tx
     .insert(detours)
     .values({
@@ -202,7 +203,7 @@ type Ending = { learnerId: string; now: Date; localDate: string };
 
 /**
  * Ends a detour. Detours inside it have lost their purpose, so they end as well,
- * without credit. The lesson that waited opens at its exercise again.
+ * without credit. Only a passed detour earns XP and a streak day. The lesson that waited opens at its exercise again.
  */
 async function endDetour(
   tx: Transaction,
@@ -225,7 +226,7 @@ async function endDetour(
   if (status === "passed" && detour.lessonId) {
     await tx
       .update(learningSessions)
-      .set({ completedAt: now, localDate })
+      .set({ completedAt: now, lastActiveAt: now, localDate })
       .where(
         and(
           eq(learningSessions.learnerId, learnerId),
@@ -233,6 +234,10 @@ async function endDetour(
           isNull(learningSessions.completedAt),
         ),
       );
+  }
+  if (status === "passed") {
+    await awardXp(tx, learnerId, "detour_completed", detour.id);
+    await recordActiveDay(tx, learnerId, localDate);
   }
 
   const [waiting] = await tx
@@ -252,7 +257,10 @@ async function endDetour(
   if (waiting?.cards) {
     await tx
       .update(learningSessions)
-      .set({ currentStep: coreStep(waiting.cards.cards.length) })
+      .set({
+        currentStep: coreStep(waiting.cards.cards.length),
+        lastActiveAt: now,
+      })
       .where(eq(learningSessions.id, waiting.sessionId));
   }
 }

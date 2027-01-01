@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import type { ExerciseKind } from "../../domain/constants";
 import {
   type AttemptFeedback,
@@ -86,6 +98,38 @@ export function listAddedExercises(
       ),
     )
     .orderBy(desc(exercises.createdAt), asc(exercises.id));
+}
+
+/**
+ * Short exercises that the learner has passed, oldest first. Their solution may
+ * be shown, so a review can ask them again.
+ */
+export function listReviewExercises(
+  db: Db,
+  learnerId: string,
+  conceptId: string,
+): Promise<ExerciseView[]> {
+  const passes = db
+    .select({ id: attempts.id })
+    .from(attempts)
+    .where(
+      and(
+        eq(attempts.exerciseId, exercises.id),
+        eq(attempts.learnerId, learnerId),
+        gte(attempts.score, PASS_SCORE),
+      ),
+    );
+  return db
+    .select(publicColumns)
+    .from(exercises)
+    .where(
+      and(
+        eq(exercises.conceptId, conceptId),
+        inArray(exercises.kind, ["multiple_choice", "numeric"]),
+        exists(passes),
+      ),
+    )
+    .orderBy(asc(exercises.createdAt), asc(exercises.id));
 }
 
 export type PrivateExercise = typeof exercises.$inferSelect;
@@ -409,11 +453,13 @@ export async function insertAttempt(
     feedback: AttemptFeedback;
     hintsUsed: number;
   },
-): Promise<void> {
+): Promise<string> {
   // Not `now()`, which is when the transaction started to wait for its lock.
-  await db
+  const [{ id }] = await db
     .insert(attempts)
-    .values({ ...attempt, createdAt: sql`clock_timestamp()` });
+    .values({ ...attempt, createdAt: sql`clock_timestamp()` })
+    .returning({ id: attempts.id });
+  return id;
 }
 
 export async function getAttempt(

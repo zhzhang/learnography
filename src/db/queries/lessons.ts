@@ -82,7 +82,7 @@ export type LessonSummary = {
 
 /** The plan of a concept as the learner sees it. */
 export async function listLessonSummaries(
-  db: Db,
+  db: Db | Transaction,
   learnerId: string,
   conceptId: string,
 ): Promise<LessonSummary[]> {
@@ -259,12 +259,28 @@ export function finishLesson(
   });
 }
 
+/** A concept that was not started is now being learned. */
+export async function markLearning(
+  db: Db | Transaction,
+  learnerId: string,
+  conceptId: string,
+): Promise<void> {
+  await db
+    .insert(learnerConcepts)
+    .values({ learnerId, conceptId, state: "learning" })
+    .onConflictDoUpdate({
+      target: [learnerConcepts.learnerId, learnerConcepts.conceptId],
+      set: { state: "learning" },
+      setWhere: eq(learnerConcepts.state, "unknown"),
+    });
+}
+
 /** Opens the unfinished session of a lesson, or starts one. */
 export function openSession(
   db: Db | Transaction,
-  input: { learnerId: string; lesson: Lesson; localDate: string },
+  input: { learnerId: string; lesson: Lesson; now: Date; localDate: string },
 ): Promise<string> {
-  const { learnerId, lesson, localDate } = input;
+  const { learnerId, lesson, now, localDate } = input;
   return db.transaction(async (tx) => {
     // A double click must not start two sessions.
     await tx
@@ -272,40 +288,51 @@ export function openSession(
       .from(lessons)
       .where(eq(lessons.id, lesson.id))
       .for("update");
-    const [open] = await tx
-      .select({ id: learningSessions.id })
-      .from(learningSessions)
-      .where(
-        and(
-          eq(learningSessions.learnerId, learnerId),
-          eq(learningSessions.lessonId, lesson.id),
-          isNull(learningSessions.completedAt),
-        ),
-      )
-      .limit(1);
+    const open = await touchSession(tx, learnerId, lesson.id, now);
     if (open) {
-      return open.id;
+      return open;
     }
-    await tx
-      .insert(learnerConcepts)
-      .values({ learnerId, conceptId: lesson.conceptId, state: "learning" })
-      .onConflictDoUpdate({
-        target: [learnerConcepts.learnerId, learnerConcepts.conceptId],
-        set: { state: "learning" },
-        setWhere: eq(learnerConcepts.state, "unknown"),
-      });
+    await markLearning(tx, learnerId, lesson.conceptId);
     const [session] = await tx
       .insert(learningSessions)
-      .values({ learnerId, kind: "lesson", lessonId: lesson.id, localDate })
+      .values({
+        learnerId,
+        kind: "lesson",
+        lessonId: lesson.id,
+        lastActiveAt: now,
+        localDate,
+      })
       .returning({ id: learningSessions.id });
     return session.id;
   });
+}
+
+/** Notes that the learner works on a lesson. Returns its open session, if any. */
+export async function touchSession(
+  db: Db | Transaction,
+  learnerId: string,
+  lessonId: string,
+  now: Date,
+): Promise<string | null> {
+  const [open] = await db
+    .update(learningSessions)
+    .set({ lastActiveAt: now })
+    .where(
+      and(
+        eq(learningSessions.learnerId, learnerId),
+        eq(learningSessions.lessonId, lessonId),
+        isNull(learningSessions.completedAt),
+      ),
+    )
+    .returning({ id: learningSessions.id });
+  return open?.id ?? null;
 }
 
 export type LessonSession = {
   id: string;
   currentStep: number;
   completedAt: Date | null;
+  localDate: string;
   lesson: Lesson;
   concept: { id: string; title: string };
 };
@@ -320,6 +347,7 @@ export async function getLessonSession(
       id: learningSessions.id,
       currentStep: learningSessions.currentStep,
       completedAt: learningSessions.completedAt,
+      localDate: learningSessions.localDate,
       lesson: lessons,
       concept: { id: concepts.id, title: concepts.title },
     })
@@ -334,13 +362,14 @@ export async function getLessonSession(
 
 /** Saves the step. A completed session keeps its last step. */
 export async function updateStep(
-  db: Db,
+  db: Db | Transaction,
   id: string,
   currentStep: number,
+  now: Date,
 ): Promise<void> {
   await db
     .update(learningSessions)
-    .set({ currentStep })
+    .set({ currentStep, lastActiveAt: now })
     .where(
       and(eq(learningSessions.id, id), isNull(learningSessions.completedAt)),
     );
@@ -348,14 +377,14 @@ export async function updateStep(
 
 /** Completes the session once. It counts for the day on which it ends. */
 export async function completeSession(
-  db: Db,
+  db: Db | Transaction,
   id: string,
   completedAt: Date,
   localDate: string,
 ): Promise<boolean> {
   const updated = await db
     .update(learningSessions)
-    .set({ completedAt, localDate })
+    .set({ completedAt, localDate, lastActiveAt: completedAt })
     .where(
       and(eq(learningSessions.id, id), isNull(learningSessions.completedAt)),
     )

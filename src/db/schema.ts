@@ -25,6 +25,7 @@ import {
 } from "../domain/constants";
 import type { AttemptFeedback } from "../domain/grading";
 import type { StoredCards } from "../domain/lesson";
+import type { StoredFsrsCard } from "../domain/review";
 import type { StoredDiagnosis } from "../domain/stuck";
 import type { AnswerKey, RubricItem } from "../llm/tasks/shared";
 
@@ -134,7 +135,8 @@ export const learnerConcepts = pgTable(
       .references(() => concepts.id, { onDelete: "cascade" }),
     state: learnerConceptState("state").notNull().default("unknown"),
     /** The ts-fsrs card. Null until the concept is mastered. */
-    fsrsCard: jsonb("fsrs_card"),
+    fsrsCard: jsonb("fsrs_card").$type<StoredFsrsCard>(),
+    /** A copy of the card's date, for sorting. */
     dueAt: timestamptz("due_at"),
   },
   (t) => [
@@ -274,6 +276,8 @@ export const learningSessions = pgTable(
     }),
     currentStep: smallint("current_step").notNull().default(0),
     startedAt: timestamptz("started_at").notNull().defaultNow(),
+    /** The latest saved step or answer. "Continue" opens the latest session. */
+    lastActiveAt: timestamptz("last_active_at").notNull().defaultNow(),
     completedAt: timestamptz("completed_at"),
     /** The learning day, which ends at 3 a.m. in the learner's timezone. */
     localDate: date("local_date").notNull(),
@@ -348,7 +352,10 @@ export const xpEvents = pgTable(
     learnerId: learnerId(),
     reason: xpReason("reason").notNull(),
     amount: smallint("amount").notNull(),
-    /** The lesson, attempt or detour that earned the XP. */
+    /**
+     * What earned the XP: the lesson, the detour, the exercise of a correct
+     * answer, or the attempt of a serious one.
+     */
     sourceId: uuid("source_id").notNull(),
     createdAt: createdAt(),
   },

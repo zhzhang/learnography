@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useSyncExternalStore } from "react";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import { RichText } from "@/components/RichText";
 import { ERROR_BOX, MUTED, SECONDARY_BUTTON, TEXT_FIELD } from "@/components/ui";
@@ -11,6 +11,11 @@ import {
   type AddExercisesState,
   addMoreExercises,
 } from "@/server/actions/exercises";
+
+function subscribeHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
 
 const LEVEL_LABELS: Record<PracticeLevel, string> = {
   easier: "Easier",
@@ -30,7 +35,7 @@ export function PracticeSection({
 }) {
   const [results, setResults] = useState<Record<string, ExerciseProgress>>({});
   return (
-    <section className="flex flex-col gap-4">
+    <section id="practice" className="flex scroll-mt-6 flex-col gap-4">
       <h2 className="text-lg font-semibold">Practice</h2>
       <AddForm conceptId={conceptId} />
       {exercises.length > 0 ? (
@@ -64,12 +69,18 @@ function PracticeItem({
   onProgress: (progress: ExerciseProgress) => void;
 }) {
   // A side quest leads back here, so its exercise must be easy to find.
-  const [open, setOpen] = useState(
-    () =>
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const hash = useSyncExternalStore(
+    subscribeHash,
+    () => window.location.hash,
+    () => "",
+  );
+  const open =
+    chosen ??
+    (hash === `#exercise-${exercise.id}` ||
       progress.help?.kind === "detour" ||
       progress.help?.kind === "variant" ||
-      (exercise.variantOfId !== null && progress.seen === null),
-  );
+      (exercise.variantOfId !== null && progress.seen === null));
   const state = progress.passed
     ? "Passed"
     : progress.attempts > 0
@@ -78,7 +89,7 @@ function PracticeItem({
   const label = `Practice · difficulty ${exercise.difficulty} of 5`;
 
   return (
-    <li className="flex flex-col gap-3">
+    <li id={`exercise-${exercise.id}`} className="flex scroll-mt-6 flex-col gap-3">
       {open ? (
         <ExerciseCard
           exercise={exercise}
@@ -98,7 +109,7 @@ function PracticeItem({
         type="button"
         aria-expanded={open}
         className={`${SECONDARY_BUTTON} self-start`}
-        onClick={() => setOpen(!open)}
+        onClick={() => setChosen(!open)}
       >
         {open ? "Close" : progress.attempts > 0 ? "Open" : "Answer"}
       </button>

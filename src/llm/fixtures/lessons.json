@@ -698,7 +698,55 @@
             "unmet": "The answer moves the limit into the inner product without a reason.",
             "advice": "You moved a limit into the inner product. Which inequality allows that?"
           }
-        ]
+        ],
+        "variant": {
+          "key": "practice-3",
+          "kind": "proof",
+          "prompt": "Let $H$ be a Hilbert space and let $y \\in H$. Let $M = \\{x \\in H : \\langle x, y \\rangle = 0\\}$. Prove that $M$ is closed.",
+          "options": null,
+          "afterCard": null,
+          "difficulty": 3,
+          "hints": [
+            "Take a sequence in $M$ that converges in $H$. What must you show about its limit?",
+            "How can you bound $|\\langle x - x_n, y \\rangle|$?"
+          ],
+          "answerKey": {
+            "solution": "Let $(x_n)$ be a sequence in $M$ with $x_n \\to x \\in H$. Then $\\langle x, y \\rangle = \\langle x - x_n, y \\rangle$. By the Cauchy-Schwarz inequality, $|\\langle x, y \\rangle| \\le \\|x - x_n\\| \\|y\\| \\to 0$. So $\\langle x, y \\rangle = 0$, and $x \\in M$.",
+            "correctOption": null,
+            "numericValue": null,
+            "tolerance": null
+          },
+          "rubric": [
+            {
+              "id": "r1",
+              "criterion": "Starts from a sequence in $M$ that converges to a point of $H$.",
+              "points": 1
+            },
+            {
+              "id": "r2",
+              "criterion": "Uses the Cauchy-Schwarz inequality to pass the limit into the inner product.",
+              "points": 2
+            }
+          ],
+          "grading": [
+            {
+              "rubricId": "r1",
+              "accepts": "sequence|limit",
+              "onDispute": "",
+              "met": "The answer starts from a convergent sequence.",
+              "unmet": "The answer does not start from a sequence in $M$.",
+              "advice": "Start from a sequence in $M$ that converges in $H$."
+            },
+            {
+              "rubricId": "r2",
+              "accepts": "Cauchy|Schwarz",
+              "onDispute": "",
+              "met": "The answer uses Cauchy-Schwarz to pass to the limit.",
+              "unmet": "The answer moves the limit into the inner product without a reason.",
+              "advice": "Which inequality lets you pass the limit into the inner product?"
+            }
+          ]
+        }
       }
     ]
   },

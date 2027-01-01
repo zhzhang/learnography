@@ -1,5 +1,9 @@
 import { type Db, getDb } from "../db/client";
-import { getDetour, getHistory } from "../db/queries/detours";
+import {
+  getDetour,
+  getHistory,
+  withLearnerLock,
+} from "../db/queries/detours";
 import { getPrivateExercise } from "../db/queries/exercises";
 import { getConcept, listNeighbors } from "../db/queries/graph";
 import {
@@ -19,6 +23,11 @@ import {
   touchLesson,
   updateStep,
 } from "../db/queries/lessons";
+import {
+  awardXp,
+  recordActiveDay,
+  updateMastery,
+} from "../db/queries/motivation";
 import { LEARNER_ID } from "../domain/constants";
 import { learningDay } from "../domain/day";
 import { lastStep, quickCheckCount, type StoredCards } from "../domain/lesson";
@@ -269,10 +278,12 @@ export async function startNextLesson(
   }
   // Before the session, so that a session never belongs to an unclaimed lesson.
   const job = await claimLesson(db, lesson.id, now());
+  const openedAt = now();
   const sessionId = await openSession(db, {
     learnerId: LEARNER_ID,
     lesson,
-    localDate: await readDay(db, now()),
+    now: openedAt,
+    localDate: await readDay(db, openedAt),
   });
   return { sessionId, job };
 }
@@ -280,18 +291,18 @@ export async function startNextLesson(
 export async function saveStep(
   session: LessonSession,
   step: number,
-  { db = getDb() }: Overrides = {},
+  { db = getDb(), now = clock }: Overrides = {},
 ): Promise<void> {
   const { cards } = session.lesson;
   if (!cards || step < 0 || step > lastStep(cards.cards.length)) {
     throw new Error(`Step ${step} does not exist in this lesson.`);
   }
-  await updateStep(db, session.id, step);
+  await updateStep(db, session.id, step, now());
 }
 
 /**
- * Completes the session. Only a ready lesson with an attempt at its core can be.
- * A detour lesson completes when its core exercise is passed, never here.
+ * Completes the session and gives credit for it, both once. Only a ready lesson
+ * with an attempt at its core can be completed. A detour lesson completes when its core exercise is passed, never here.
  */
 export async function finishSession(
   session: LessonSession,
@@ -303,11 +314,14 @@ export async function finishSession(
     return false;
   }
   const completedAt = now();
-  await completeSession(
-    db,
-    session.id,
-    completedAt,
-    await readDay(db, completedAt),
-  );
+  const today = await readDay(db, completedAt);
+  const { id, conceptId } = session.lesson;
+  await withLearnerLock(db, LEARNER_ID, async (tx) => {
+    if (await completeSession(tx, session.id, completedAt, today)) {
+      await awardXp(tx, LEARNER_ID, "lesson_completed", id);
+      await recordActiveDay(tx, LEARNER_ID, today);
+      await updateMastery(tx, LEARNER_ID, conceptId, completedAt);
+    }
+  });
   return true;
 }

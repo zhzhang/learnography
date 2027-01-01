@@ -21,3 +21,10 @@ export function learningDay(now: Date, timezone: string): string {
   }
   return day.toISOString().slice(0, 10);
 }
+
+/** Calendar arithmetic on YYYY-MM-DD. It has no timezone, so no clock changes. */
+export function addDays(day: string, count: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+}
