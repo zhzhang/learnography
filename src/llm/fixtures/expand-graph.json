@@ -1,0 +1,30 @@
+{
+  "prerequisites": [
+    {
+      "existingConceptId": null,
+      "newConcept": {
+        "title": "Inner Product",
+        "aliases": [
+          "scalar product"
+        ],
+        "summary": "A map $\\langle \\cdot, \\cdot \\rangle$ on a vector space that is linear in one argument, conjugate symmetric and positive definite.",
+        "level": "undergrad",
+        "domain": "linear algebra"
+      },
+      "reason": "The definition of a Hilbert space starts from a vector space with an inner product."
+    },
+    {
+      "existingConceptId": null,
+      "newConcept": {
+        "title": "Complete Metric Space",
+        "aliases": [
+          "completeness"
+        ],
+        "summary": "A metric space in which every Cauchy sequence converges to a point of the space.",
+        "level": "undergrad",
+        "domain": "real analysis"
+      },
+      "reason": "Completeness is the condition that separates a Hilbert space from other inner product spaces."
+    }
+  ]
+}

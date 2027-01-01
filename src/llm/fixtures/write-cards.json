@@ -1,0 +1,23 @@
+{
+  "hook": "Fourier series, least squares and quantum mechanics all use geometry in spaces that can have infinitely many dimensions. A Hilbert space is a setting where both angles and limits behave.",
+  "cards": [
+    {
+      "title": "Inner products",
+      "body": "Let $V$ be a vector space over $\\mathbb{C}$. An **inner product** on $V$ is a map $\\langle \\cdot, \\cdot \\rangle : V \\times V \\to \\mathbb{C}$ such that, for all $u, v, w \\in V$ and $a, b \\in \\mathbb{C}$:\n\n- $\\langle au + bv, w \\rangle = a \\langle u, w \\rangle + b \\langle v, w \\rangle$\n- $\\langle u, v \\rangle = \\overline{\\langle v, u \\rangle}$\n- $\\langle v, v \\rangle \\ge 0$, with equality only for $v = 0$"
+    },
+    {
+      "title": "From inner product to distance",
+      "body": "Define $\\|v\\| = \\sqrt{\\langle v, v \\rangle}$. This is a norm (stated without proof: the triangle inequality needs the Cauchy-Schwarz inequality, which has its own lesson). The distance between $u$ and $v$ is $\\|u - v\\|$.\n\n*Intuition:* the inner product measures angles, and the norm measures lengths."
+    },
+    {
+      "title": "The definition",
+      "body": "A sequence $(v_n)$ in $V$ is **Cauchy** if for every $\\varepsilon > 0$ there is an $N$ such that $\\|v_n - v_m\\| < \\varepsilon$ for all $n, m \\ge N$.\n\nA **Hilbert space** is an inner product space in which every Cauchy sequence converges, in this norm, to an element of the space."
+    },
+    {
+      "title": "A non-example",
+      "body": "Let $C[0,1]$ be the continuous functions $f : [0,1] \\to \\mathbb{C}$ with\n\n$$\\langle f, g \\rangle = \\int_0^1 f(x) \\overline{g(x)} \\, dx.$$\n\nFor $n \\ge 2$, let $f_n$ be $0$ on $[0, \\frac{1}{2}]$, rise linearly to $1$ on $[\\frac{1}{2}, \\frac{1}{2} + \\frac{1}{n}]$, and stay at $1$. For $m \\ge n$, $f_n$ and $f_m$ differ by at most $1$ on an interval of length $\\frac{1}{n}$, so $\\|f_n - f_m\\|^2 \\le \\frac{1}{n}$ and the sequence is Cauchy.\n\nA continuous limit $f$ would have to be $0$ on $[0, \\frac{1}{2}]$ and $1$ on $(\\frac{1}{2}, 1]$, which is impossible. So $C[0,1]$ with this inner product is not a Hilbert space."
+    }
+  ],
+  "recap": "A Hilbert space is an inner product space that is complete in the norm $\\|v\\| = \\sqrt{\\langle v, v \\rangle}$. An inner product alone is not enough, as $C[0,1]$ shows.",
+  "nextPreview": "Next: completeness lets you project onto a closed subspace."
+}

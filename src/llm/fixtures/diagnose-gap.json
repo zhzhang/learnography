@@ -1,0 +1,15 @@
+{
+  "evidence": "Both attempts treat the mixed terms as equal and ignore the complex conjugate.",
+  "cause": "prerequisite",
+  "gap": "Use conjugate symmetry to expand an inner product of sums.",
+  "existingConceptId": null,
+  "newConcept": {
+    "title": "Inner Product",
+    "aliases": [
+      "scalar product"
+    ],
+    "summary": "A map $\\langle \\cdot, \\cdot \\rangle$ on a vector space that is linear in one argument, conjugate symmetric and positive definite.",
+    "level": "undergrad",
+    "domain": "linear algebra"
+  }
+}

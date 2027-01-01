@@ -8,15 +8,25 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "bun test"
+    "test": "bun test",
+    "db:generate": "drizzle-kit generate",
+    "llm:check": "bun scripts/llm-check.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.129",
+    "@ai-sdk/google": "4.0.150",
+    "@ai-sdk/openai-compatible": "3.0.112",
     "@myriaddreamin/typst-ts-renderer": "0.7.0",
     "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
     "@myriaddreamin/typst.ts": "0.7.0",
+    "ai": "7.1.23",
+    "drizzle-orm": "0.45.4",
+    "katex": "0.19.7",
     "next": "16.5.3",
+    "postgres": "4.4.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
@@ -25,6 +35,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "supabase": "3.8.0",

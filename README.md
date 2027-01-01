@@ -4,6 +4,7 @@ Rigorous, bite-sized STEM learning.
 
 ```bash
 bun install
+cp .env.example .env   # then add your database URL and API keys
 bun dev
 ```
 
