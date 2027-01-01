@@ -9,6 +9,7 @@ import {
   LEVEL_GUIDE,
   RIGOR_RULES,
 } from "./shared";
+import { VISUAL_FORMAT } from "./visuals";
 
 /** For corrections that do not work as small edits, which is rare. */
 export const rewriteSections = defineTask({
@@ -45,9 +46,12 @@ export const rewriteSections = defineTask({
 - All cards together must stay within maxWords, where a formula counts as one word. To make room, shorten an extra example or a repetition, never a definition, a hypothesis or a proof step.
 - The suggestions are the reviewer's own. They may be too long or not fit the text.
 - Do not fix a problem by teaching another topic. When a step needs a named result other than the concept, state it in one sentence and label it.
+- Keep each visual of a card that you rewrite, unless a problem is about it. Then correct it, or remove it together with the sentences that refer to it. Do not add one.
 - Do not write about the change.
 
 ${RIGOR_RULES}
+
+${VISUAL_FORMAT}
 
 ${FORMAT_RULES}`,
   prompt: ({ concept, ...input }) =>

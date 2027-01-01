@@ -11,6 +11,7 @@ import {
   MAX_DRAFT_WORDS,
   RIGOR_RULES,
 } from "./shared";
+import { VISUAL_FORMAT, VISUAL_RULES } from "./visuals";
 
 export const lessonCards = z.object({
   hook: z.string().min(1).describe("Why this matters, in 2 or 3 sentences."),
@@ -33,7 +34,7 @@ export const lessonInstructions = (
 
 - Teach only the given objective.
 - Teach only the topic of the concept. A prerequisite, and any named identity, theorem, lemma, inequality, transform or algorithm other than the concept, is a topic of its own. Refer to it by its standard name: do not give it a card, derive it or prove it. One sentence that recalls what it says is enough, and such a reminder needs no failing case. When a proof or an example rests on such a result, state it and say that it is stated without proof here, because it is a topic of its own.
-- Write a hook, then 3 to 5 short cards, a recap, and a preview of the next lesson. Each card makes one point.
+- Write a hook, then 3 to 5 short cards, a recap, and a preview of the next lesson. Each card makes one point. Show it with an interactive visual where that teaches it better than prose.
 - Aim for 550 words in total and never exceed ${DRAFT_WORDS}, where a formula counts as one word. A reviewer needs the rest of the space. Prefer one example fewer to clipped sentences. A narrow topic may need fewer words: do not fill the space with another topic.
 - Introduce as few definitions as the objective allows, because each one also needs a failing case. When space is short, leave out an extra example before you leave out a definition, a hypothesis, a label or a failing case.
 - The reader knows the listed prerequisites. Do not teach them again.
@@ -43,7 +44,11 @@ ${sourceRules}
 
 ${RIGOR_RULES}
 
-Before you answer, go through your draft once for each rigor rule. List for yourself every term, every definition and every fact that a proof uses, and fix what is missing.
+Before you answer, go through your draft once for each rigor rule. List for yourself every term, every definition and every fact that a proof uses, and fix what is missing. Then check each visual against the text, and ask for each card without one whether the learner should see its point instead of reading it.
+
+${VISUAL_RULES}
+
+${VISUAL_FORMAT}
 
 ${FORMAT_RULES}`;
 

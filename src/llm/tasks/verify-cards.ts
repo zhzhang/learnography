@@ -6,6 +6,7 @@ import {
   FORMAT_RULES,
   LEVEL_GUIDE,
 } from "./shared";
+import { VISUAL_FORMAT } from "./visuals";
 
 const cardIndex = z.int().describe("0-based index of the card.");
 
@@ -97,6 +98,8 @@ First the checklist. It is a working list, so keep each entry to a few words.
 - Terms: each technical term, symbol, named object and informal name that a definition, theorem or proof uses. "explained": the lesson says what it means. "known": the reader knows it. "gap": neither. A property that the lesson defines, tests or proves is never "known", not even under a second name.
 - Claims: each theorem, each general statement, also in the introduction and the recap, and each fact that a proof or an example rests on. "proved", "labelled" (the lesson says that it is stated without proof), "known" (the reader uses it without a second thought, or can check it in one line), "gap" (it needs a proof or a label), or "false" (not true as written, or true only under a condition that is not named).
 
+A visual makes claims too: its title, its "alt", and what its numbers and expressions draw. Work out a few values. A visual that shows something else than the text says, or that is given as a proof, is "false". A missing visual is not a finding.
+
 Then the findings, one per gap. Choose the kind:
 - "false": a statement, definition or proof step that is wrong as written, including a missing hypothesis. Be certain, and check it with a concrete case. Wording that is only informal is not false.
 - "undefined": a term or symbol that the lesson never explains.
@@ -110,8 +113,11 @@ Edits:
 - "find" is the shortest passage that is enough, and it must occur only once in the body of that card. Copy it exactly, and do not start or end inside a formula. To insert text, find the words next to it and repeat them in "replace".
 - "replace" fixes the problem and changes nothing else. An edit usually adds fewer than 15 words. Do not rewrite a paragraph that one clause can fix.
 - An edit must be at least as exact as the text it replaces, and it must read as part of the lesson.
+- To correct a visual, find the wrong value together with its field name, and keep the JSON valid. When no small edit makes it right, find the whole block, with both fences, and leave "replace" empty. Also correct the sentences that refer to it. Never add a visual, and never put an edit across only one of its fences.
 - Two edits must not overlap. When one clause closes two gaps, report one finding.
 - All edits for "false" and blocking findings together may add at most spareWords words, where a formula counts as one word. Shorten a repetition in the same card when you need room.
+
+${VISUAL_FORMAT}
 
 ${FORMAT_RULES}`,
   prompt: ({ concept, ...input }) =>

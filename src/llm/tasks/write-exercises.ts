@@ -123,6 +123,7 @@ export const writeExercises = defineTask({
 Exercises:
 - Every exercise must be solvable from the lesson and its prerequisites, and must have one defensible answer.
 - Test the topic of the concept. An exercise may use a prerequisite, but its point is never another named identity, theorem or transform.
+- A fenced "visual" block in a card is an interactive picture that the learner sees. An exercise can be about the idea that it shows, but it must be solvable without it. Never ask for a value that is read off it, and never put such a block in an exercise.
 - State every hypothesis in the prompt. Say how much detail you expect, for example "Prove" or "Give the value and explain each step".
 - Never ask what a card already answers. That includes a worked example with other numbers, a listed failing case, and a statement that a card proves. The learner must use the idea on something new.
 - A quick check is multiple_choice or numeric, and has afterCard set to the card it tests. It takes under a minute, without paper: at most two short steps, and only techniques that the cards up to that one use. Put quick checks after different cards.
