@@ -4,6 +4,7 @@ import {
   needsPractice,
   type OpenSession,
   pickConcept,
+  pickPracticeReturn,
   pickSession,
 } from "@/domain/continue";
 
@@ -44,6 +45,23 @@ describe("the session to continue", () => {
     const lesson = session(1);
     expect(pickSession([review, lesson], true)).toBe(review);
     expect(pickSession([review, lesson], false)).toBe(lesson);
+  });
+});
+
+describe("a practice exercise to return to", () => {
+  const practice = (minute: number) => ({
+    conceptId: "c",
+    title: "Hilbert Space",
+    exerciseId: "e",
+    lastActiveAt: at(minute),
+  });
+
+  test("wins when it is later than the open session", () => {
+    const latest = practice(3);
+    expect(pickPracticeReturn([practice(1), latest], session(2))).toBe(latest);
+    expect(pickPracticeReturn([practice(1)], session(2))).toBeNull();
+    expect(pickPracticeReturn([], session(1))).toBeNull();
+    expect(pickPracticeReturn([latest], null)).toBe(latest);
   });
 });
 

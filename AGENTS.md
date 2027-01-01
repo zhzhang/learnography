@@ -78,6 +78,7 @@ The learner sees a detour as a "side quest". The code says `detour`.
 - Mastery needs every planned lesson and an average of 0.8 on the last three exercises. Quick checks do not count. An exercise and its variants count as one.
 - A concept gets its FSRS card when it is mastered. It is never reviewed twice on one learning day. A review session with fewer than three due cards takes the next ones early.
 - "Continue" opens the session with the latest `last_active_at`. Touch it when the learner does something in a session. It skips detours that are over, because "I already know this" leaves their session open.
+- A side quest from a practice exercise has no lesson session. After it ends, Continue opens that exercise's current version on the concept page until the exercise is passed.
 
 ## Database
 

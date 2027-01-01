@@ -13,7 +13,12 @@ import {
   sum,
 } from "drizzle-orm";
 import type { LearnerConceptState } from "../../domain/constants";
-import type { ConceptCandidate, OpenSession } from "../../domain/continue";
+import type {
+  ConceptCandidate,
+  OpenSession,
+  PracticeReturn,
+} from "../../domain/continue";
+import { PASS_SCORE } from "../../domain/grading";
 import { type Mastery, readMastery } from "../../domain/mastery";
 import {
   firstCard,
@@ -399,6 +404,93 @@ export function listOpenSessions(
       ),
     )
     .orderBy(desc(learningSessions.lastActiveAt));
+}
+
+/**
+ * Practice exercises whose side quest is over and whose current version is not
+ * passed. They have no lesson session, so Continue finds them here.
+ */
+export async function listPracticeReturns(
+  db: Db,
+  learnerId: string,
+): Promise<PracticeReturn[]> {
+  const ended = await db
+    .select({
+      exerciseId: detours.exerciseId,
+      conceptId: exercises.conceptId,
+      title: concepts.title,
+      completedAt: detours.completedAt,
+    })
+    .from(detours)
+    .innerJoin(exercises, eq(exercises.id, detours.exerciseId))
+    .innerJoin(concepts, eq(concepts.id, exercises.conceptId))
+    .where(
+      and(
+        eq(detours.learnerId, learnerId),
+        isNull(exercises.lessonId),
+        isNotNull(detours.completedAt),
+        ne(detours.status, "active"),
+      ),
+    );
+  if (ended.length === 0) {
+    return [];
+  }
+  const conceptIds = [...new Set(ended.map(({ conceptId }) => conceptId))];
+  const rows = await db
+    .select({
+      id: exercises.id,
+      variantOfId: exercises.variantOfId,
+      conceptId: exercises.conceptId,
+    })
+    .from(exercises)
+    .where(inArray(exercises.conceptId, conceptIds));
+  const childOf = new Map(
+    rows.flatMap(({ id, variantOfId }) =>
+      variantOfId ? [[variantOfId, id] as const] : [],
+    ),
+  );
+  const currentOf = (id: string): string => {
+    const child = childOf.get(id);
+    return child ? currentOf(child) : id;
+  };
+  const currentIds = [...new Set(ended.map(({ exerciseId }) => currentOf(exerciseId)))];
+  const scored = await db
+    .select({
+      exerciseId: attempts.exerciseId,
+      score: max(attempts.score),
+      at: max(attempts.createdAt),
+    })
+    .from(attempts)
+    .where(
+      and(
+        eq(attempts.learnerId, learnerId),
+        inArray(attempts.exerciseId, currentIds),
+        isNotNull(attempts.score),
+      ),
+    )
+    .groupBy(attempts.exerciseId);
+  const byExercise = new Map(scored.map((row) => [row.exerciseId, row]));
+  const latest = new Map<string, PracticeReturn>();
+  for (const row of ended) {
+    const exerciseId = currentOf(row.exerciseId);
+    const progress = byExercise.get(exerciseId);
+    if ((progress?.score ?? 0) >= PASS_SCORE) {
+      continue;
+    }
+    const endedAt = row.completedAt!;
+    const lastActiveAt =
+      progress?.at && progress.at > endedAt ? progress.at : endedAt;
+    const previous = latest.get(exerciseId);
+    if (!previous || previous.lastActiveAt < lastActiveAt) {
+      latest.set(exerciseId, {
+        conceptId: row.conceptId,
+        title: row.title,
+        exerciseId,
+        lastActiveAt,
+      });
+    }
+  }
+  return [...latest.values()];
 }
 
 /** The goals, and the concepts whose own lessons the learner has opened. */

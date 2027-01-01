@@ -54,6 +54,12 @@ const CORE_ANSWER =
   "x = 8 or x = -2. Exactly two points have distance 5 from 3, so there is no other solution.";
 const CLOSED_PROOF =
   "Take a sequence in both sets, so in every one. Each set is closed, so it contains the limit.";
+const LIMIT_PROOF =
+  "Let $epsilon > 0$. Choose $N$ large. For all $n >= N$ the distance is less.";
+const ORTHOGONAL_PROOF =
+  "Take a sequence in the set that converges. Cauchy-Schwarz shows that the limit is orthogonal too.";
+const HILBERT_VARIANT =
+  "The inner product of H holds for M, so M is an inner product space. Let (x_n) be a Cauchy sequence in M. It is Cauchy in H. Since H is complete, it has a limit x in H. The map is continuous, so the limit is in M.";
 
 describe.skipIf(!server)("motivation, on Postgres", () => {
   const getTestDb = useTestDb();
@@ -457,6 +463,115 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
         href: `/learn/${second.sessionId}`,
         place: "At the core exercise",
       });
+    });
+
+    /** A Hilbert Space practice exercise, as "Add exercises" would leave it. */
+    async function openPractice() {
+      const outer = await openLesson("Hilbert Space", "grad");
+      const [core] = await db
+        .update(exercises)
+        .set({ lessonId: null, source: "added" })
+        .where(eq(exercises.id, outer.core.id))
+        .returning();
+      return { conceptId: outer.conceptId, exercise: core };
+    }
+
+    async function sideQuestOf(exerciseId: string, now = at(0, 1)) {
+      await submit(exerciseId, "$x$", now);
+      const { seen } = await submit(exerciseId, "$y$", now);
+      const { progress, opened } = await getHelp(
+        { exerciseId, seen, asked: null },
+        { db, now },
+      );
+      await prepareDetour(opened!, { db, now });
+      if (progress.help?.kind !== "detour" || !progress.help.sessionId) {
+        throw new Error("Expected a detour");
+      }
+      return {
+        detourId: progress.help.detourId,
+        sessionId: progress.help.sessionId,
+        core: await coreOf(progress.help.sessionId),
+      };
+    }
+
+    const variantOf = async (conceptId: string, exerciseId: string) =>
+      (await listAddedExercises(db, conceptId)).find(
+        ({ variantOfId }) => variantOfId === exerciseId,
+      );
+
+    test("returns to the variant of a practice exercise after its side quest", async () => {
+      const { conceptId, exercise } = await openPractice();
+      const quest = await sideQuestOf(exercise.id);
+      expect((await home()).target).toMatchObject({
+        href: `/learn/${quest.sessionId}`,
+        isSideQuest: true,
+      });
+      await submit(quest.core.id, CLOSED_PROOF, at(0, 2));
+      const variant = await variantOf(conceptId, exercise.id);
+      expect(variant).toBeDefined();
+      // The same target after a reload, which is all that closing the tab loses.
+      const target = {
+        kind: "practice",
+        href: `/concepts/${conceptId}#exercise-${variant!.id}`,
+        returning: true,
+      };
+      expect((await home(at(0, 3))).target).toMatchObject(target);
+      expect((await home(at(0, 3))).target).toMatchObject(target);
+      await submit(variant!.id, HILBERT_VARIANT, at(0, 4));
+      expect((await home()).target).not.toMatchObject({ returning: true });
+    });
+
+    test("returns to the practice variant after nested side quests", async () => {
+      const { conceptId, exercise } = await openPractice();
+      const outer = await sideQuestOf(exercise.id);
+      const inner = await sideQuestOf(outer.core.id);
+      expect((await home()).target).toMatchObject({
+        href: `/learn/${inner.sessionId}`,
+        isSideQuest: true,
+      });
+      await submit(inner.core.id, LIMIT_PROOF, at(0, 2));
+      expect((await home(at(0, 3))).target).toMatchObject({
+        href: `/learn/${outer.sessionId}`,
+        isSideQuest: true,
+      });
+      const waiting = await coreOf(outer.sessionId);
+      await submit(waiting.id, CLOSED_PROOF, at(0, 4));
+      const variant = await variantOf(conceptId, exercise.id);
+      expect((await home(at(0, 5))).target).toMatchObject({
+        href: `/concepts/${conceptId}#exercise-${variant!.id}`,
+        returning: true,
+      });
+    });
+
+    test("returns to the practice variant after I already know this", async () => {
+      const { conceptId, exercise } = await openPractice();
+      const quest = await sideQuestOf(exercise.id);
+      await leaveDetour(quest.detourId, { db, now: at(0, 2) });
+      expect((await view(quest.sessionId)).completed).toBe(false);
+      const variant = await variantOf(conceptId, exercise.id);
+      expect(variant).toBeDefined();
+      expect((await home()).target).toMatchObject({
+        href: `/concepts/${conceptId}#exercise-${variant!.id}`,
+        returning: true,
+      });
+    });
+
+    test("returns to the variant of an exercise from Add exercises", async () => {
+      const conceptId = await addConcept("Hilbert Space", "grad");
+      await addExercises({ conceptId, level: "similar", focus: null }, { db });
+      const proof = (await listAddedExercises(db, conceptId)).find(
+        ({ kind }) => kind === "proof",
+      )!;
+      const quest = await sideQuestOf(proof.id);
+      await submit(quest.core.id, CLOSED_PROOF);
+      const variant = await variantOf(conceptId, proof.id);
+      expect(variant?.prompt).toContain("Prove that $M$ is closed");
+      expect((await home()).target).toMatchObject({
+        href: `/concepts/${conceptId}#exercise-${variant!.id}`,
+        returning: true,
+      });
+      await submit(variant!.id, ORTHOGONAL_PROOF);
+      expect((await home()).target).not.toMatchObject({ returning: true });
     });
 
     test("opens the side quest while it is active, and skips it when it is over", async () => {

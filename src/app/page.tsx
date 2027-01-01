@@ -94,7 +94,9 @@ function Continue({ target }: { target: ContinueTarget }) {
             </Link>
           }
         >
-          The lessons are done. Exercises are what is left to master it.
+          {target.returning
+            ? "The side quest is over. The exercise is waiting."
+            : "The lessons are done. Exercises are what is left to master it."}
         </ContinueCard>
       );
     case "review":

@@ -5,6 +5,7 @@ import {
   getXpTotal,
   listCandidates,
   listOpenSessions,
+  listPracticeReturns,
   listReviewCards,
   listStreakDays,
   type OpenSessionRow,
@@ -14,6 +15,7 @@ import {
   type ConceptCandidate,
   needsPractice,
   pickConcept,
+  pickPracticeReturn,
   pickSession,
 } from "../domain/continue";
 import { learningDay } from "../domain/day";
@@ -35,7 +37,7 @@ export type ContinueTarget =
   /** The next lesson of a concept. It opens with a Server Action. */
   | { kind: "start"; conceptId: string; title: string; planned: boolean }
   /** The lessons are done, but the concept is not mastered. */
-  | { kind: "practice"; href: string; title: string }
+  | { kind: "practice"; href: string; title: string; returning: boolean }
   | { kind: "review" };
 
 export type HomeView = {
@@ -95,6 +97,7 @@ const goOn = (
         kind: "practice",
         href: `/concepts/${concept.conceptId}#practice`,
         title: concept.title,
+        returning: false,
       }
     : {
         kind: "start",
@@ -107,28 +110,37 @@ export async function loadHome({
   db = getDb(),
   now = clock,
 }: Overrides = {}): Promise<HomeView> {
-  const [{ timezone }, days, xp, cards, sessions, candidates, goals] =
+  const [{ timezone }, days, xp, cards, sessions, returns, candidates, goals] =
     await Promise.all([
       getLearner(db, LEARNER_ID),
       listStreakDays(db, LEARNER_ID),
       getXpTotal(db, LEARNER_ID),
       listReviewCards(db, LEARNER_ID),
       listOpenSessions(db, LEARNER_ID),
+      listPracticeReturns(db, LEARNER_ID),
       listCandidates(db, LEARNER_ID),
       listActiveGoals(db, LEARNER_ID),
     ]);
   const time = now();
   const { cards: open, due } = availableCards(cards, time, timezone);
   const session = pickSession(sessions, open.length > 0);
+  const practice = pickPracticeReturn(returns, session);
   const concept = pickConcept(candidates);
   return {
-    target: session
-      ? resume(session)
-      : concept
-        ? goOn(concept)
-        : due > 0
-          ? { kind: "review" }
-          : null,
+    target: practice
+      ? {
+          kind: "practice",
+          href: `/concepts/${practice.conceptId}#exercise-${practice.exerciseId}`,
+          title: practice.title,
+          returning: true,
+        }
+      : session
+        ? resume(session)
+        : concept
+          ? goOn(concept)
+          : due > 0
+            ? { kind: "review" }
+            : null,
     streak: viewStreak(days, learningDay(time, timezone)),
     xp,
     review: { due, available: open.length },

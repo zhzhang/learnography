@@ -54,6 +54,33 @@ export const needsPractice = ({
 }: ConceptCandidate): boolean =>
   lessonsPlanned > 0 && lessonsDone >= lessonsPlanned;
 
+/** A practice exercise whose side quest is over and that is not passed yet. */
+export type PracticeReturn = {
+  conceptId: string;
+  title: string;
+  /** The version the learner should answer now. */
+  exerciseId: string;
+  lastActiveAt: Date;
+};
+
+/**
+ * The practice exercise to return to, when it is later than the open session.
+ * A side quest from "Add exercises" has no lesson session of its own.
+ */
+export function pickPracticeReturn<R extends PracticeReturn>(
+  returns: R[],
+  session: { lastActiveAt: Date } | null,
+): R | null {
+  const latest = newest(returns);
+  if (!latest) {
+    return null;
+  }
+  if (session && session.lastActiveAt >= latest.lastActiveAt) {
+    return null;
+  }
+  return latest;
+}
+
 const newest = <T extends { lastActiveAt: Date }>(items: T[]): T | null =>
   items.reduce<T | null>(
     (best, item) =>
