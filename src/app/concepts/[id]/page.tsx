@@ -16,6 +16,7 @@ import {
 } from "@/db/queries/graph";
 import { type LessonSummary, listLessonSummaries } from "@/db/queries/lessons";
 import { LEARNER_ID, type Level } from "@/domain/constants";
+import { currentVersions } from "@/domain/stuck";
 
 const LEVEL_LABELS: Record<Level, string> = {
   middle: "Middle school",
@@ -97,7 +98,7 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
 
       <PracticeSection
         conceptId={concept.id}
-        exercises={practice}
+        exercises={currentVersions(practice, progress)}
         progress={progress}
       />
 

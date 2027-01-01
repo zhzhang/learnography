@@ -4,6 +4,7 @@ import { type FormEvent, useId, useState, useTransition } from "react";
 import { GradeResult } from "@/components/GradeResult";
 import { MathInput } from "@/components/MathInput";
 import { RichText, RichTextBlock } from "@/components/RichText";
+import { StuckForm, StuckHelp } from "@/components/StuckHelp";
 import {
   CONNECTION_ERROR,
   ERROR_BOX,
@@ -16,7 +17,9 @@ import { type Draft, useDraft } from "@/components/useDraft";
 import type { ExerciseView } from "@/db/queries/exercises";
 import { type ExerciseProgress, isCodeGraded } from "@/domain/grading";
 import { getHint, getSolution, submitAnswer } from "@/server/actions/exercises";
+import { askForHelp } from "@/server/actions/stuck";
 import type { ActionResult } from "@/server/action-result";
+import { toTypstSource } from "@/lib/typst-source";
 
 type Props = {
   exercise: ExerciseView;
@@ -35,7 +38,14 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [grading, startGrading] = useTransition();
   const [loading, startLoading] = useTransition();
-  const { latest, passed } = progress;
+  // Not a transition: React would keep `grading` set until this is over, too.
+  const [looking, setLooking] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const { latest, passed, help, seen } = progress;
+  const isNewVersion = exercise.variantOfId !== null;
+  /** The answer form is closed, because another step comes first. */
+  const waits =
+    help?.kind === "detour" || (help?.kind === "variant" && help.writing);
   const opened = draft.hints.length;
 
   /** Runs a Server Action and shows its error. */
@@ -56,13 +66,43 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
     }
   }
 
+  async function lookForGap(
+    lastSeen: string | null,
+    asked: Parameters<typeof askForHelp>[0]["asked"],
+  ) {
+    setLooking(true);
+    await call(
+      askForHelp({ exerciseId: id, seen: lastSeen, asked }),
+      (next) => {
+        onProgress(next);
+        setAsking(false);
+      },
+    );
+    setLooking(false);
+  }
+
   const submit = (answer: string) =>
     startGrading(() =>
       call(
-        submitAnswer({ exerciseId: id, answer, hintsUsed: opened }),
-        onProgress,
+        submitAnswer({ exerciseId: id, answer, hintsUsed: opened, seen }),
+        (next) => {
+          onProgress(next);
+          setAsking(false);
+          if (next.help?.kind === "needed") {
+            void lookForGap(next.seen, null);
+          }
+        },
       ),
     );
+
+  const ask = (note: string) =>
+    lookForGap(seen, {
+      draft: isCodeGraded(kind)
+        ? draft.text
+        : toTypstSource(draft.mode, draft.text),
+      note,
+      hintsUsed: opened,
+    });
 
   return (
     <article
@@ -71,17 +111,22 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
     >
       <header className="flex flex-col gap-3">
         <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
-          {label}
+          {isNewVersion ? `${label} · New version` : label}
         </p>
+        {isNewVersion && progress.seen === null ? (
+          <p className="text-sm text-sky-800 dark:text-sky-200">
+            Welcome back. This is a new version of the exercise that you left.
+          </p>
+        ) : null}
         <RichTextBlock>{exercise.prompt}</RichTextBlock>
       </header>
 
-      {passed ? null : (
+      {passed || waits ? null : (
         <AnswerForm
           exercise={exercise}
           draft={draft}
           updateDraft={updateDraft}
-          pending={grading}
+          pending={grading || looking}
           onSubmit={submit}
         />
       )}
@@ -89,7 +134,9 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
       <p role="status" className={`${MUTED} empty:hidden`}>
         {grading && !isCodeGraded(kind)
           ? "Grading your answer. This can take half a minute."
-          : null}
+          : looking
+            ? "Looking for what is missing. This can take a minute."
+            : null}
       </p>
       {error ? (
         <p role="alert" className={ERROR_BOX}>
@@ -115,6 +162,16 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
         </>
       ) : null}
 
+      {help && !grading && !looking ? (
+        <StuckHelp help={help} onLook={() => void lookForGap(seen, null)} />
+      ) : null}
+      {asking && !looking ? (
+        <StuckForm
+          onAsk={(note) => void ask(note)}
+          onCancel={() => setAsking(false)}
+        />
+      ) : null}
+
       {opened > 0 ? (
         <ol aria-label="Hints" className="flex flex-col gap-2">
           {draft.hints.map((hint, i) => (
@@ -129,7 +186,21 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
       ) : null}
 
       <div className="flex flex-wrap gap-3 empty:hidden">
-        {!passed && opened < hintCount ? (
+        {exercise.afterCard === null &&
+        !passed &&
+        !waits &&
+        !asking &&
+        help?.kind !== "needed" ? (
+          <button
+            type="button"
+            className={SECONDARY_BUTTON}
+            disabled={grading || looking}
+            onClick={() => setAsking(true)}
+          >
+            I am stuck
+          </button>
+        ) : null}
+        {!passed && !waits && opened < hintCount ? (
           <button
             type="button"
             className={SECONDARY_BUTTON}

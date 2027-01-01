@@ -1,4 +1,4 @@
-import { type Db, getDb } from "../db/client";
+import { getDb } from "../db/client";
 import {
   claimVariant,
   type DetourOrigin,

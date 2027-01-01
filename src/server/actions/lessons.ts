@@ -96,6 +96,9 @@ export async function completeLesson(
 ): Promise<ActionResult<null>> {
   return runAction("complete the lesson", z.uuid(), sessionId, async (id) => {
     const session = await requireSession(id);
+    if (session.lesson.kind === "detour") {
+      throw new InputError("Pass the exercise to finish this side quest.");
+    }
     const view = await loadLessonView(id);
     const core = view?.exercises.find(({ afterCard }) => afterCard === null);
     const attempted = core ? (view?.progress[core.id]?.attempts ?? 0) > 0 : false;
