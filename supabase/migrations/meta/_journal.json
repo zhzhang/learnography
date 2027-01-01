@@ -29,6 +29,13 @@
       "when": 1798783927391,
       "tag": "20270101061207_session_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798836594254,
+      "tag": "20270101204954_drop_xp_events",
+      "breakpoints": true
     }
   ]
 }

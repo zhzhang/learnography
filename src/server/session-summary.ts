@@ -4,23 +4,16 @@ import {
   type FinishedSession,
   getFinishedSession,
   getMastery,
-  getXpTotal,
-  listLessonXp,
   listStreakDays,
-  type XpLine,
 } from "../db/queries/motivation";
 import { LEARNER_ID } from "../domain/constants";
 import { learningDay } from "../domain/day";
 import type { Mastery } from "../domain/mastery";
 import { freezeNews, type StreakView, viewStreak } from "../domain/streak";
-import { XP_REASONS } from "../domain/xp";
 import { clock, type Overrides } from "./lessons";
 
-/** What a completed session earned. */
+/** What a completed session did for the streak. */
 export type SessionSummary = {
-  /** Empty for a review, which keeps the streak but has no XP. */
-  xp: XpLine[];
-  xpTotal: number;
   streak: StreakView;
   freezes: { used: number; earned: boolean };
   /** Null for a review. */
@@ -37,18 +30,12 @@ export async function loadSummary(
   now: Date,
 ): Promise<SessionSummary> {
   const { lesson, localDate } = session;
-  const [{ timezone }, days, xpTotal, xp, mastery] = await Promise.all([
+  const [{ timezone }, days, mastery] = await Promise.all([
     getLearner(db, LEARNER_ID),
     listStreakDays(db, LEARNER_ID),
-    getXpTotal(db, LEARNER_ID),
-    lesson ? listLessonXp(db, LEARNER_ID, lesson.id) : [],
     lesson ? getMastery(db, LEARNER_ID, lesson.conceptId) : null,
   ]);
   return {
-    xp: XP_REASONS.flatMap((reason) =>
-      xp.filter((line) => line.reason === reason),
-    ),
-    xpTotal,
     streak: viewStreak(days, learningDay(now, timezone)),
     freezes: freezeNews(days, localDate),
     mastery,

@@ -8,9 +8,7 @@ import {
   isNull,
   max,
   ne,
-  or,
   sql,
-  sum,
 } from "drizzle-orm";
 import type { LearnerConceptState } from "../../domain/constants";
 import type {
@@ -27,7 +25,6 @@ import {
   toStoredCard,
 } from "../../domain/review";
 import { daysToSave, type StreakDay } from "../../domain/streak";
-import { XP, type XpReason } from "../../domain/xp";
 import type { Db, Transaction } from "../client";
 import {
   attempts,
@@ -39,26 +36,12 @@ import {
   learningSessions,
   lessons,
   streakDays,
-  xpEvents,
 } from "../schema";
 import { listLessonSummaries } from "./lessons";
 
 // The functions that take a Transaction give credit. Call them inside
 // `withLearnerLock`, next to the change that earns it, so that both are saved or
 // neither is.
-
-/** Awards XP once per reason and source. */
-export async function awardXp(
-  tx: Transaction,
-  learnerId: string,
-  reason: XpReason,
-  sourceId: string,
-): Promise<void> {
-  await tx
-    .insert(xpEvents)
-    .values({ learnerId, reason, amount: XP[reason], sourceId })
-    .onConflictDoNothing();
-}
 
 export function listStreakDays(
   db: Db | Transaction,
@@ -303,56 +286,6 @@ export async function getFinishedSession(
       ),
     );
   return session ?? null;
-}
-
-export async function getXpTotal(db: Db, learnerId: string): Promise<number> {
-  const [{ total }] = await db
-    .select({ total: sum(xpEvents.amount).mapWith(Number) })
-    .from(xpEvents)
-    .where(eq(xpEvents.learnerId, learnerId));
-  return total ?? 0;
-}
-
-export type XpLine = { reason: XpReason; count: number; amount: number };
-
-/** What a lesson earned: itself, its detour, and the answers to its exercises. */
-export function listLessonXp(
-  db: Db,
-  learnerId: string,
-  lessonId: string,
-): Promise<XpLine[]> {
-  const ofLesson = db
-    .select({ id: exercises.id })
-    .from(exercises)
-    .where(eq(exercises.lessonId, lessonId));
-  const ofAttempts = db
-    .select({ id: attempts.id })
-    .from(attempts)
-    .where(inArray(attempts.exerciseId, ofLesson));
-  const ofDetour = db
-    .select({ id: detours.id })
-    .from(detours)
-    .where(eq(detours.lessonId, lessonId));
-  return db
-    .select({
-      reason: xpEvents.reason,
-      count: sql<number>`count(*)`.mapWith(Number),
-      amount: sum(xpEvents.amount).mapWith(Number),
-    })
-    .from(xpEvents)
-    .where(
-      and(
-        eq(xpEvents.learnerId, learnerId),
-        or(
-          eq(xpEvents.sourceId, lessonId),
-          inArray(xpEvents.sourceId, ofLesson),
-          inArray(xpEvents.sourceId, ofAttempts),
-          inArray(xpEvents.sourceId, ofDetour),
-        ),
-      ),
-    )
-    .groupBy(xpEvents.reason)
-    .orderBy(asc(xpEvents.reason));
 }
 
 export type OpenSessionRow = OpenSession & {

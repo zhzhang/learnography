@@ -32,7 +32,7 @@ import {
 import { toExerciseRow, toStuckEvent } from "./exercises";
 import type { Concept } from "./graph";
 import { type LessonJob, openSession } from "./lessons";
-import { awardXp, recordActiveDay } from "./motivation";
+import { recordActiveDay } from "./motivation";
 
 /**
  * Runs a change to the attempts and detours of a learner alone. What a change may
@@ -203,7 +203,7 @@ type Ending = { learnerId: string; now: Date; localDate: string };
 
 /**
  * Ends a detour. Detours inside it have lost their purpose, so they end as well,
- * without credit. Only a passed detour earns XP and a streak day. The lesson that waited opens at its exercise again.
+ * without credit. Only a passed detour earns a streak day. The lesson that waited opens at its exercise again.
  */
 async function endDetour(
   tx: Transaction,
@@ -236,7 +236,6 @@ async function endDetour(
       );
   }
   if (status === "passed") {
-    await awardXp(tx, learnerId, "detour_completed", detour.id);
     await recordActiveDay(tx, learnerId, localDate);
   }
 

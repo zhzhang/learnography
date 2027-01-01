@@ -63,12 +63,6 @@ export const detourStatus = pgEnum("detour_status", [
   "passed",
   "already_known",
 ]);
-export const xpReason = pgEnum("xp_reason", [
-  "lesson_completed",
-  "correct_answer",
-  "serious_attempt",
-  "detour_completed",
-]);
 export const streakDayKind = pgEnum("streak_day_kind", ["active", "freeze"]);
 
 const id = () => uuid("id").primaryKey().defaultRandom();
@@ -341,31 +335,6 @@ export const detours = pgTable(
     index("detours_to_concept_id_idx").on(t.toConceptId),
     index("detours_lesson_id_idx").on(t.lessonId),
     index("detours_parent_detour_id_idx").on(t.parentDetourId),
-  ],
-).enableRLS();
-
-/** Append-only. Totals are computed from these rows. */
-export const xpEvents = pgTable(
-  "xp_events",
-  {
-    id: id(),
-    learnerId: learnerId(),
-    reason: xpReason("reason").notNull(),
-    amount: smallint("amount").notNull(),
-    /**
-     * What earned the XP: the lesson, the detour, the exercise of a correct
-     * answer, or the attempt of a serious one.
-     */
-    sourceId: uuid("source_id").notNull(),
-    createdAt: createdAt(),
-  },
-  (t) => [
-    // A repeated request must not award the same XP twice.
-    uniqueIndex("xp_events_once_per_source").on(
-      t.learnerId,
-      t.reason,
-      t.sourceId,
-    ),
   ],
 ).enableRLS();
 
