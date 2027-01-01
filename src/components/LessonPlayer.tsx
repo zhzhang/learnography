@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import {
   Fragment,
   type ReactNode,
+  useEffect,
   useRef,
   useState,
   useTransition,
 } from "react";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import { LeaveSideQuest } from "@/components/LeaveSideQuest";
+import { LessonTutor } from "@/components/LessonTutor";
 import { Rewards } from "@/components/Rewards";
 import { RichText, RichTextBlock } from "@/components/RichText";
 import { StartLessonButton } from "@/components/StartLessonButton";
@@ -25,13 +27,14 @@ import { useLessonStatus } from "@/components/useLessonStatus";
 import type { ExerciseView } from "@/db/queries/exercises";
 import { type ExerciseProgress, newerProgress } from "@/domain/grading";
 import {
-  coreStep,
+  canFinishLesson,
   type Correction,
   lastStep,
-  moveStep,
-  stepAt,
+  resumeExerciseId,
+  stepForExercise,
   stepOfSection,
   type StoredCards,
+  tutorialSections,
 } from "@/domain/lesson";
 import {
   completeLesson,
@@ -67,7 +70,7 @@ export function LessonPlayer({ view }: { view: LessonView }) {
         ) : null}
       </header>
       {cards ? (
-        <Steps view={view} cards={cards} />
+        <Panes view={view} cards={cards} />
       ) : status === "failed" || status === "planned" ? (
         <Failed lessonId={lessonId}>
           This lesson could not be written. Nothing is lost.
@@ -115,22 +118,20 @@ function Trail({
   );
 }
 
-function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
-  const { exercises, status, sessionId, lessonId, detour } = view;
+function Panes({ view, cards }: { view: LessonView; cards: StoredCards }) {
+  const { exercises, status, sessionId, lessonId, detour, completed } = view;
   const cardCount = cards.cards.length;
   const last = lastStep(cardCount);
-
-  const [step, setStep] = useState(Math.min(view.currentStep, last));
-  const { completed } = view;
   const router = useRouter();
-  /** Results of this visit. The page data can be older or newer. */
+  const [step, setStep] = useState(
+    Math.max(Math.min(view.currentStep, last), completed ? 0 : 1),
+  );
   const [results, setResults] = useState<Record<string, ExerciseProgress>>({});
   const [unsaved, setUnsaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finishing, startFinishing] = useTransition();
-  const topRef = useRef<HTMLDivElement>(null);
+  const tutorialRef = useRef<HTMLElement>(null);
 
-  // The verifier can correct a card that the learner has already read.
   const { corrections } = cards;
   const [known, setKnown] = useState({
     count: corrections.length,
@@ -139,27 +140,22 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
   if (corrections.length !== known.count) {
     setKnown({
       count: corrections.length,
-      missed: corrections
-        .slice(known.count)
-        .filter(({ section }) => stepOfSection(section, cardCount) <= step),
+      missed: corrections.slice(known.count),
     });
   }
 
   const progressOf = (id: string) =>
     newerProgress(view.progress[id], results[id]);
   const attempted = ({ id }: ExerciseView) => progressOf(id).attempts > 0;
-  const quickChecks = exercises.filter(({ afterCard }) => afterCard !== null);
-  const checkCards = quickChecks.map(({ afterCard }) => afterCard!);
-
-  const current = stepAt(step, cardCount);
-  const shown =
-    current.kind === "checks"
-      ? quickChecks.filter(({ afterCard }) => afterCard === current.card)
-      : current.kind === "core"
-        ? exercises
-        : [];
-  const canContinue =
-    shown.every(attempted) && (current.kind !== "core" || status === "ready");
+  const attemptedId = (id: string) => progressOf(id).attempts > 0;
+  const sections = tutorialSections(cards);
+  const done = exercises.filter(attempted).length;
+  const finishReady = canFinishLesson({
+    status,
+    detour: detour !== null,
+    exercises,
+    attempted: attemptedId,
+  });
 
   async function save(target: number) {
     try {
@@ -170,17 +166,26 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
     }
   }
 
-  function goTo(target: number) {
+  function remember(target: number) {
     setStep(target);
-    setError(null);
     if (!completed) {
       void save(target);
     }
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: 0 });
-      topRef.current?.focus({ preventScroll: true });
-    });
   }
+
+  useEffect(() => {
+    if (!completed && view.currentStep === 0) {
+      void saveProgress({ sessionId, step: 1 });
+    }
+    const resume = resumeExerciseId(exercises, attemptedId);
+    if (resume) {
+      document
+        .getElementById(`exercise-${resume}`)
+        ?.scrollIntoView({ block: "nearest" });
+    }
+    // The first paint is enough to restore the place and to mark the lesson read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const finish = () =>
     startFinishing(async () => {
@@ -197,17 +202,12 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
       }
     });
 
-  const exerciseCard = (exercise: ExerciseView) => (
-    <ExerciseCard
-      key={exercise.id}
-      exercise={exercise}
-      label={exercise.afterCard === null ? "Core exercise" : "Quick check"}
-      progress={progressOf(exercise.id)}
-      onProgress={(progress) =>
-        setResults((all) => ({ ...all, [exercise.id]: progress }))
-      }
-    />
-  );
+  const openSection = (section: number) => {
+    document
+      .getElementById(`lesson-section-${section}`)
+      ?.scrollIntoView({ block: "start" });
+    remember(stepOfSection(section, cardCount));
+  };
 
   return (
     <>
@@ -215,53 +215,72 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
         role="progressbar"
         aria-label="Lesson progress"
         aria-valuemin={0}
-        aria-valuemax={last}
-        aria-valuenow={step}
+        aria-valuemax={Math.max(exercises.length, 1)}
+        aria-valuenow={done}
         className="h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
       >
         <div
           className="h-full rounded-full bg-emerald-500 transition-[width]"
-          style={{ width: `${(step / last) * 100}%` }}
+          style={{
+            width: `${exercises.length === 0 ? 0 : (done / exercises.length) * 100}%`,
+          }}
         />
       </div>
 
       {known.missed.length > 0 ? (
         <CorrectionNotice
           missed={known.missed}
-          cardCount={cardCount}
-          onOpen={goTo}
+          onOpen={openSection}
           onClose={() => setKnown({ ...known, missed: [] })}
         />
       ) : null}
 
-      <div
-        ref={topRef}
-        tabIndex={-1}
-        aria-live="polite"
-        className="flex flex-col gap-6 outline-none"
-      >
-        {current.kind === "hook" ? (
-          <Section title="Why this matters" cards={cards} index={0}>
-            {cards.hook}
-          </Section>
-        ) : null}
-        {current.kind === "card" ? (
-          <Section
-            title={cards.cards[current.card].title}
-            cards={cards}
-            index={current.card + 1}
-          >
-            {cards.cards[current.card].body}
-          </Section>
-        ) : null}
-        {current.kind === "checks" ? shown.map(exerciseCard) : null}
-        {current.kind === "core" ? (
-          status === "ready" ? (
-            <CoreStep
-              exercises={exercises}
-              attempted={attempted}
-              render={exerciseCard}
-            />
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <article
+          ref={tutorialRef}
+          data-lesson-pane="tutorial"
+          aria-label="Tutorial"
+          className="flex flex-col gap-8 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-2"
+        >
+          {sections.map(({ title, body, index }) => (
+            <Section
+              key={index}
+              id={`lesson-section-${index}`}
+              title={title}
+              cards={cards}
+              index={index}
+            >
+              {body}
+            </Section>
+          ))}
+          {cards.nextPreview ? (
+            <div className="text-zinc-600 dark:text-zinc-400">
+              <RichText>{cards.nextPreview}</RichText>
+            </div>
+          ) : null}
+        </article>
+
+        <section
+          data-lesson-pane="exercises"
+          aria-label="Exercises"
+          className="flex flex-col gap-6 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
+        >
+          {status === "ready" ? (
+            exercises.map((exercise) => (
+              <div key={exercise.id} id={`exercise-${exercise.id}`}>
+                <ExerciseCard
+                  exercise={exercise}
+                  label={
+                    exercise.afterCard === null ? "Core exercise" : "Quick check"
+                  }
+                  progress={progressOf(exercise.id)}
+                  onProgress={(progress) => {
+                    setResults((all) => ({ ...all, [exercise.id]: progress }));
+                    remember(stepForExercise(exercise.afterCard, cardCount));
+                  }}
+                />
+              </div>
+            ))
           ) : status === "failed" ? (
             <Failed lessonId={lessonId}>
               The exercises for this lesson could not be prepared. Your place is
@@ -272,101 +291,71 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
               The exercises are being written and checked by a second model.
               They appear here when they are ready.
             </Waiting>
-          )
-        ) : null}
-        {current.kind === "recap" ? (
-          <>
-            <Section title="Recap" cards={cards} index={cardCount + 1}>
-              {cards.recap}
-            </Section>
-            {cards.nextPreview ? (
-              <div className="text-zinc-600 dark:text-zinc-400">
-                <RichText>{cards.nextPreview}</RichText>
-              </div>
-            ) : null}
-            {completed && !detour ? (
-              <Completed view={view} onRestart={() => goTo(0)} />
-            ) : null}
-          </>
-        ) : null}
-        {detour && (current.kind === "core" || current.kind === "recap") ? (
-          <SideQuestEnd
-            detour={detour}
-            summary={view.summary}
-            onExercise={
-              current.kind === "recap"
-                ? () => goTo(coreStep(cardCount))
-                : undefined
-            }
-          />
-        ) : null}
+          )}
+
+          {completed && !detour ? (
+            <Completed
+              view={view}
+              onRestart={() => {
+                remember(0);
+                tutorialRef.current?.scrollTo({ top: 0 });
+                window.scrollTo({ top: 0 });
+              }}
+            />
+          ) : null}
+
+          {detour ? (
+            <SideQuestEnd detour={detour} summary={view.summary} />
+          ) : null}
+
+          {error ? (
+            <p role="alert" className={ERROR_BOX}>
+              {error}
+            </p>
+          ) : null}
+          {unsaved ? (
+            <div role="alert" className={`${ERROR_BOX} flex items-center gap-4`}>
+              <p>Your place in the lesson is not saved.</p>
+              <button
+                type="button"
+                className="font-medium underline underline-offset-4"
+                onClick={() => void save(step)}
+              >
+                Save again
+              </button>
+            </div>
+          ) : null}
+
+          {!completed && !detour ? (
+            <button
+              type="button"
+              className={`${PRIMARY_BUTTON} self-start`}
+              disabled={!finishReady || finishing}
+              onClick={finish}
+            >
+              Finish lesson
+            </button>
+          ) : null}
+        </section>
       </div>
 
-      {error ? (
-        <p role="alert" className={ERROR_BOX}>
-          {error}
-        </p>
-      ) : null}
-      {unsaved ? (
-        <div role="alert" className={`${ERROR_BOX} flex items-center gap-4`}>
-          <p>Your place in the lesson is not saved.</p>
-          <button
-            type="button"
-            className="font-medium underline underline-offset-4"
-            onClick={() => void save(step)}
-          >
-            Save again
-          </button>
-        </div>
-      ) : null}
-
-      <nav
-        aria-label="Lesson steps"
-        className="flex items-center justify-between gap-4"
-      >
-        <button
-          type="button"
-          className={SECONDARY_BUTTON}
-          disabled={step === 0}
-          onClick={() => goTo(moveStep(step, -1, cardCount, checkCards))}
-        >
-          Back
-        </button>
-        {current.kind !== "recap" ? (
-          <button
-            type="button"
-            className={
-              detour && detour.status !== "active"
-                ? SECONDARY_BUTTON
-                : PRIMARY_BUTTON
-            }
-            disabled={!canContinue}
-            onClick={() => goTo(moveStep(step, 1, cardCount, checkCards))}
-          >
-            Continue
-          </button>
-        ) : completed || detour ? null : (
-          <button
-            type="button"
-            className={PRIMARY_BUTTON}
-            disabled={finishing}
-            onClick={finish}
-          >
-            Finish lesson
-          </button>
-        )}
-      </nav>
+      <LessonTutor
+        sessionId={sessionId}
+        onChanged={() => router.refresh()}
+      />
     </>
   );
 }
 
 /** `index` counts the hook, the cards and the recap, like a correction does. */
 function Section({
+  id,
   title,
   cards,
   index,
   children,
 }: {
+  id: string;
   title: string;
   cards: StoredCards;
   index: number;
@@ -374,7 +363,7 @@ function Section({
 }) {
   const corrections = cards.corrections.filter((c) => c.section === index);
   return (
-    <section className="flex flex-col gap-4">
+    <section id={id} className="flex scroll-mt-4 flex-col gap-4">
       <h2 className="text-2xl font-semibold tracking-tight">
         <RichText>{title}</RichText>
       </h2>
@@ -394,32 +383,13 @@ function Section({
   );
 }
 
-/** Also shows the quick checks that were not ready when their card was read. */
-function CoreStep({
-  exercises,
-  attempted,
-  render,
-}: {
-  exercises: ExerciseView[];
-  attempted: (exercise: ExerciseView) => boolean;
-  render: (exercise: ExerciseView) => ReactNode;
-}) {
-  // Fixed on arrival, so that a check stays in place once it is answered.
-  const [shown] = useState(() =>
-    exercises.filter((e) => e.afterCard === null || !attempted(e)),
-  );
-  return <>{shown.map(render)}</>;
-}
-
 function CorrectionNotice({
   missed,
-  cardCount,
   onOpen,
   onClose,
 }: {
   missed: Correction[];
-  cardCount: number;
-  onOpen: (step: number) => void;
+  onOpen: (section: number) => void;
   onClose: () => void;
 }) {
   return (
@@ -438,7 +408,7 @@ function CorrectionNotice({
             <button
               type="button"
               className="font-medium underline underline-offset-4"
-              onClick={() => onOpen(stepOfSection(section, cardCount))}
+              onClick={() => onOpen(section)}
             >
               {section === 0 ? "Open the introduction" : `Open card ${section}`}
             </button>
@@ -456,25 +426,16 @@ function CorrectionNotice({
   );
 }
 
-/** Shown when the side quest is over. On the recap, also when it is not. */
+/** Shown when the side quest is over. */
 function SideQuestEnd({
   detour: { status, origins },
   summary,
-  onExercise,
 }: {
   detour: DetourView;
   summary: LessonView["summary"];
-  onExercise?: () => void;
 }) {
   if (status === "active") {
-    return onExercise ? (
-      <section className="flex flex-col items-start gap-4 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
-        <p>Pass the exercise to finish this side quest.</p>
-        <button type="button" className={PRIMARY_BUTTON} onClick={onExercise}>
-          Go to the exercise
-        </button>
-      </section>
-    ) : null;
+    return null;
   }
   const { title, href } = origins[origins.length - 1];
   return (

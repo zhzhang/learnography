@@ -1,4 +1,5 @@
 import { normalizeName } from "../../domain/graph";
+import { TUTOR_REFUSAL } from "../../domain/tutor";
 import type { TaskInput, TaskOutput } from "../tasks";
 import type { Exercise } from "../tasks/write-exercises";
 import saved from "./lessons.json";
@@ -107,6 +108,59 @@ export function findExercises(
   }
   const lesson = concept?.lessons.find((l) => l.objective === input.objective);
   return lesson && withDesigns(lesson.exercises.map(toExercise));
+}
+
+const ASK_FOR_KEY = /answer key|the solution|what is the answer|give me the answer/i;
+const ASK_FOR_FIX = /wrong|unclear|fix|correct this|change the lesson|clarify/i;
+
+function uniqueFind(body: string): string | null {
+  const sentence = body
+    .split(/(?<=[.!?])\s+/)
+    .map((part) => part.trim())
+    .find((part) => part.length >= 24 && body.split(part).length === 2);
+  return sentence ?? (body.length >= 24 ? body.slice(0, 48).trim() : null);
+}
+
+/** Fixture answers for the lesson tutor. They look at the question, not a model. */
+export function tutorFixture(
+  input: TaskInput<"tutorLesson">,
+): TaskOutput<"tutorLesson"> {
+  const { question, cards, exercises } = input;
+  if (ASK_FOR_KEY.test(question)) {
+    const hint = exercises.find((exercise) => !exercise.graded)?.hints[0];
+    return {
+      reply: hint ? `${TUTOR_REFUSAL} Hint: ${hint}` : TUTOR_REFUSAL,
+      edits: [],
+    };
+  }
+  if (ASK_FOR_FIX.test(question)) {
+    const section = cards[1] ? 1 : 0;
+    const find = uniqueFind(cards[section].body);
+    if (!find) {
+      return {
+        reply: "I could not find a sentence to change in this lesson.",
+        edits: [],
+      };
+    }
+    const replace = `${find} This sentence was clarified after you asked.`;
+    return {
+      reply:
+        "I clarified that passage in the lesson. The change is saved, and the check looks at it again.",
+      edits: [
+        {
+          section,
+          find,
+          replace,
+          problem: "The learner asked for a clearer statement.",
+        },
+      ],
+    };
+  }
+  const definition = cards[1] ?? cards[0];
+  return {
+    reply: `From this lesson: ${definition.body.split(/(?<=[.!?])\s+/)[0]}`,
+    edits: [],
+  };
 }
 
 /** Finds nothing to correct. */

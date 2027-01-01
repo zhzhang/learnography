@@ -1,15 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { learningDay } from "@/domain/day";
 import {
+  canFinishLesson,
   coreStep,
   isRunning,
   lastStep,
   moveStep,
   quickCheckCount,
+  resumeExerciseId,
   stepAt,
+  stepForExercise,
   stepOfSection,
   type StoredCards,
   toSections,
+  tutorialSections,
   withCorrections,
 } from "@/domain/lesson";
 import { targetDifficulty } from "@/domain/practice";
@@ -71,6 +75,52 @@ describe("lesson steps", () => {
 
   test("longer lessons have three quick checks", () => {
     expect([3, 4, 5].map(quickCheckCount)).toEqual([2, 3, 3]);
+  });
+});
+
+describe("two-pane lesson", () => {
+  test("the tutorial lists the hook, every card and the recap in order", () => {
+    expect(tutorialSections(lesson).map(({ title, index }) => [index, title])).toEqual(
+      [
+        [0, "Why this matters"],
+        [1, "A"],
+        [2, "B"],
+        [3, "C"],
+        [4, "Recap"],
+      ],
+    );
+  });
+
+  test("an exercise keeps the saved step that Continue already uses", () => {
+    expect(stepForExercise(0, COUNT)).toBe(2);
+    expect(stepForExercise(2, COUNT)).toBe(6);
+    expect(stepForExercise(null, COUNT)).toBe(coreStep(COUNT));
+  });
+
+  test("resume opens the first exercise that has no attempt", () => {
+    const exercises = [
+      { id: "q0", afterCard: 0 },
+      { id: "q1", afterCard: 1 },
+      { id: "core", afterCard: null },
+    ];
+    expect(resumeExerciseId(exercises, (id) => id === "q0")).toBe("q1");
+    expect(resumeExerciseId(exercises, () => true)).toBeNull();
+  });
+
+  test("finishing needs every exercise tried, and never a side quest", () => {
+    const exercises = [{ id: "q0" }, { id: "core" }];
+    const ready = {
+      status: "ready" as const,
+      detour: false,
+      exercises,
+      attempted: (id: string) => id === "q0" || id === "core",
+    };
+    expect(canFinishLesson(ready)).toBe(true);
+    expect(canFinishLesson({ ...ready, attempted: (id) => id === "core" })).toBe(
+      false,
+    );
+    expect(canFinishLesson({ ...ready, detour: true })).toBe(false);
+    expect(canFinishLesson({ ...ready, status: "cards_ready" })).toBe(false);
   });
 });
 

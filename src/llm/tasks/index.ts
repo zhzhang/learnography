@@ -9,6 +9,7 @@ import { resolveSeed } from "./resolve-seed";
 import { reteach } from "./reteach";
 import { rewriteSections } from "./rewrite-sections";
 import { solveExercises } from "./solve-exercises";
+import { tutorLesson } from "./tutor-lesson";
 import { verifyCards } from "./verify-cards";
 import { writeCards } from "./write-cards";
 import { writeExercises } from "./write-exercises";
@@ -27,6 +28,7 @@ export const tasks = {
   regradeAnswer,
   diagnoseGap,
   reteach,
+  tutorLesson,
   checkTeacher: checkRole("teacher"),
   checkGrader: checkRole("grader"),
   checkVerifier: checkRole("verifier"),

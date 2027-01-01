@@ -11,6 +11,7 @@ import {
   lessonConcepts,
   mark,
   solve,
+  tutorFixture,
 } from "./lessons";
 import resolveSeed from "./resolve-seed.json";
 import reteach from "./reteach.json";
@@ -102,6 +103,7 @@ export const fixtures: {
     orMissing("regradeAnswer", input.exercise.key, mark(input, true)),
   diagnoseGap: diagnose,
   reteach: ({ concept }) => select("reteach", reteach, concept.title),
+  tutorLesson: tutorFixture,
   checkTeacher: () => checkRole,
   checkGrader: () => checkRole,
   checkVerifier: () => checkRole,
