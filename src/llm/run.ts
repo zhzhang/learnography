@@ -56,7 +56,7 @@ export async function runTask<N extends TaskName>(
   const parsedInput = definition.input.parse(input);
 
   if (readMode() === "fixture") {
-    const output = definition.output.parse(fixtures[task]);
+    const output = definition.output.parse(fixtures[task](parsedInput));
     const issues = findIssues(definition, output, parsedInput);
     if (issues.length > 0) {
       throw new LlmOutputError(task, "fixture", issues);
