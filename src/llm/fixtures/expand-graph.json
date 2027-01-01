@@ -1,30 +1,436 @@
-{
-  "prerequisites": [
-    {
-      "existingConceptId": null,
-      "newConcept": {
-        "title": "Inner Product",
-        "aliases": [
-          "scalar product"
-        ],
-        "summary": "A map $\\langle \\cdot, \\cdot \\rangle$ on a vector space that is linear in one argument, conjugate symmetric and positive definite.",
-        "level": "undergrad",
-        "domain": "linear algebra"
-      },
-      "reason": "The definition of a Hilbert space starts from a vector space with an inner product."
-    },
-    {
-      "existingConceptId": null,
-      "newConcept": {
-        "title": "Complete Metric Space",
-        "aliases": [
-          "completeness"
-        ],
-        "summary": "A metric space in which every Cauchy sequence converges to a point of the space.",
-        "level": "undergrad",
-        "domain": "real analysis"
-      },
-      "reason": "Completeness is the condition that separates a Hilbert space from other inner product spaces."
+[
+  {
+    "for": [
+      "Hilbert Space"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Inner Product",
+            "aliases": [
+              "scalar product"
+            ],
+            "summary": "A map $\\langle \\cdot, \\cdot \\rangle$ on a vector space that is linear in one argument, conjugate symmetric and positive definite.",
+            "level": "undergrad",
+            "domain": "linear algebra"
+          },
+          "reason": "The definition of a Hilbert space starts from a vector space with an inner product."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Complete Metric Space",
+            "aliases": [
+              "completeness"
+            ],
+            "summary": "A metric space in which every Cauchy sequence converges to a point of the space.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "Completeness is the condition that separates a Hilbert space from other inner product spaces."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Normed Vector Space",
+            "aliases": [
+              "normed space"
+            ],
+            "summary": "A real or complex vector space with a norm $\\lVert \\cdot \\rVert$, a function that is positive definite, absolutely homogeneous and satisfies the triangle inequality.",
+            "level": "undergrad",
+            "domain": "functional analysis"
+          },
+          "reason": "The inner product gives the norm $\\lVert x \\rVert = \\sqrt{\\langle x, x \\rangle}$, and completeness refers to this norm."
+        }
+      ]
     }
-  ]
-}
+  },
+  {
+    "for": [
+      "Banach Space"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Normed Vector Space",
+            "aliases": [
+              "normed space"
+            ],
+            "summary": "A real or complex vector space with a norm $\\lVert \\cdot \\rVert$, a function that is positive definite, absolutely homogeneous and satisfies the triangle inequality.",
+            "level": "undergrad",
+            "domain": "functional analysis"
+          },
+          "reason": "A Banach space is a normed vector space with one more condition."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Completeness",
+            "aliases": [
+              "complete metric space"
+            ],
+            "summary": "A metric space in which every Cauchy sequence converges to a point of the space.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "Completeness of the metric $d(x, y) = \\lVert x - y \\rVert$ is the defining condition."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Convergent Series",
+            "aliases": [
+              "infinite series"
+            ],
+            "summary": "A series whose sequence of partial sums has a limit.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "A normed vector space is complete exactly when every absolutely convergent series converges in it."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Inner Product"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Vector Space",
+            "aliases": [
+              "linear space"
+            ],
+            "summary": "A set with an addition and a multiplication by scalars from a field that satisfy the vector space axioms.",
+            "level": "undergrad",
+            "domain": "linear algebra"
+          },
+          "reason": "An inner product is defined on a real or complex vector space."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Complex Conjugate",
+            "aliases": [],
+            "summary": "For $z = a + bi$ with real $a$ and $b$, the number $\\bar{z} = a - bi$.",
+            "level": "high",
+            "domain": "algebra"
+          },
+          "reason": "Conjugate symmetry $\\langle x, y \\rangle = \\overline{\\langle y, x \\rangle}$ uses the complex conjugate."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Complete Metric Space",
+      "Completeness"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Metric Space",
+            "aliases": [],
+            "summary": "A set $X$ with a distance $d : X \\times X \\to [0, \\infty)$ that is symmetric, satisfies the triangle inequality and is zero exactly when its arguments are equal.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "Completeness is a property of a metric space."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Cauchy Sequence",
+            "aliases": [],
+            "summary": "A sequence in a metric space such that for every $\\varepsilon > 0$, all terms from some index on are within $\\varepsilon$ of each other.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "The definition asks every Cauchy sequence to converge."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Normed Vector Space"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Vector Space",
+            "aliases": [
+              "linear space"
+            ],
+            "summary": "A set with an addition and a multiplication by scalars from a field that satisfy the vector space axioms.",
+            "level": "undergrad",
+            "domain": "linear algebra"
+          },
+          "reason": "A norm is defined on a real or complex vector space."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Absolute Value",
+            "aliases": [
+              "modulus of a real number"
+            ],
+            "summary": "The distance $|x|$ of a real number $x$ from zero.",
+            "level": "middle",
+            "domain": "arithmetic"
+          },
+          "reason": "Homogeneity $\\lVert a x \\rVert = |a| \\lVert x \\rVert$ uses the absolute value of a scalar."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Convergent Series"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Limit of a Sequence",
+            "aliases": [
+              "sequence limit"
+            ],
+            "summary": "The point $L$ such that for every $\\varepsilon > 0$, all terms of the sequence from some index on are within $\\varepsilon$ of $L$.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "The sum of a series is the limit of its partial sums."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Normal Subgroup"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Subgroup",
+            "aliases": [],
+            "summary": "A subset of a group that is itself a group under the same operation.",
+            "level": "undergrad",
+            "domain": "abstract algebra"
+          },
+          "reason": "A normal subgroup is a subgroup with one more condition."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Coset",
+            "aliases": [],
+            "summary": "For a subgroup $H$ of $G$ and an element $g \\in G$, the set $gH = \\{gh : h \\in H\\}$ or $Hg = \\{hg : h \\in H\\}$.",
+            "level": "undergrad",
+            "domain": "abstract algebra"
+          },
+          "reason": "The condition says that the left and right cosets agree, $gN = Ng$."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Subgroup"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Group",
+            "aliases": [],
+            "summary": "A set with an associative operation, an identity element and an inverse for every element.",
+            "level": "undergrad",
+            "domain": "abstract algebra"
+          },
+          "reason": "A subgroup is a subset of a group."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Coset"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Subgroup",
+            "aliases": [],
+            "summary": "A subset of a group that is itself a group under the same operation.",
+            "level": "undergrad",
+            "domain": "abstract algebra"
+          },
+          "reason": "A coset is a translate of a subgroup."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Normal Distribution"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Probability Density Function",
+            "aliases": [
+              "probability density"
+            ],
+            "summary": "A nonnegative function $f$ whose integral over a set is the probability that a continuous random variable lies in that set.",
+            "level": "undergrad",
+            "domain": "probability theory"
+          },
+          "reason": "The normal distribution is defined by its density."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Variance",
+            "aliases": [],
+            "summary": "The expected squared deviation $\\mathbb{E}[(X - \\mathbb{E}[X])^2]$ of a random variable $X$ from its mean.",
+            "level": "undergrad",
+            "domain": "probability theory"
+          },
+          "reason": "The parameter $\\sigma^2$ is the variance."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Probability Density Function"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Random Variable",
+            "aliases": [],
+            "summary": "A measurable function from a probability space to the real numbers.",
+            "level": "undergrad",
+            "domain": "probability theory"
+          },
+          "reason": "A density describes the distribution of a random variable."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Definite Integral",
+            "aliases": [
+              "Riemann integral"
+            ],
+            "summary": "The limit of Riemann sums of a function over an interval, when it exists.",
+            "level": "high",
+            "domain": "calculus"
+          },
+          "reason": "Probabilities are integrals of the density."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Variance"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Expected Value",
+            "aliases": [
+              "expectation"
+            ],
+            "summary": "The average of the values of a random variable, weighted by their probabilities, when it is defined.",
+            "level": "undergrad",
+            "domain": "probability theory"
+          },
+          "reason": "Variance is an expected value."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Normal Vector"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Dot Product",
+            "aliases": [
+              "scalar product"
+            ],
+            "summary": "The number $u \\cdot v = \\sum_i u_i v_i$ for two vectors $u, v \\in \\mathbb{R}^n$.",
+            "level": "high",
+            "domain": "vector algebra"
+          },
+          "reason": "Two vectors are perpendicular exactly when their dot product is zero."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Right Angle",
+            "aliases": [
+              "perpendicular lines"
+            ],
+            "summary": "An angle of $90^\\circ$, made by two lines that meet at four equal angles.",
+            "level": "middle",
+            "domain": "geometry"
+          },
+          "reason": "A normal vector makes a right angle with the line or surface."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Dot Product"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Coordinate Vector",
+            "aliases": [
+              "vector in coordinates"
+            ],
+            "summary": "An ordered list of real numbers that describes a displacement in $\\mathbb{R}^n$.",
+            "level": "high",
+            "domain": "vector algebra"
+          },
+          "reason": "The formula multiplies matching coordinates."
+        }
+      ]
+    }
+  }
+]

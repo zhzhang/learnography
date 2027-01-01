@@ -23,8 +23,13 @@ export function defineTask<Input, Output>(
 // because providers support those differently in structured output.
 
 export const conceptProposal = z.object({
-  title: z.string().min(1),
-  aliases: z.array(z.string()).describe("Other common names. May be empty."),
+  title: z
+    .string()
+    .min(1)
+    .describe("The standard name, in the singular, as plain text without LaTeX."),
+  aliases: z
+    .array(z.string())
+    .describe("Other names of the same concept, as plain text. May be empty."),
   summary: z.string().min(1).describe("One or two precise sentences."),
   level: z.enum(LEVELS).describe("Where the concept is usually first taught."),
   domain: z.string().min(1).describe('For example "functional analysis".'),

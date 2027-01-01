@@ -2,7 +2,7 @@
 
 A single-user app that turns a STEM concept into rigorous 10-minute lessons, LLM-graded exercises and a prerequisite graph. Next.js App Router, React, strict TypeScript, Tailwind 4, managed with Bun.
 
-The Typst answer input, the database schema and the LLM layer exist so far. Rules marked "planned" apply when that part is built.
+The Typst answer input, the database schema, the LLM layer, seeding and the knowledge graph exist so far. Rules marked "planned" apply when that part is built.
 
 ## Commands
 
@@ -18,15 +18,27 @@ bun run llm:check    # one small paid call per model role, needs .env
 
 Run the tests, types, lint and build before you finish a change. Use Bun for everything: the owner's shell has no `node` on its PATH.
 
-Copy `.env.example` to `.env` and fill it in. With `LLM_MODE=fixture`, the LLM layer needs no keys and no database.
+Copy `.env.example` to `.env` and fill it in. With `LLM_MODE=fixture`, the LLM layer needs no keys and no database. The pages still need a database.
+
+The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL` points to a Postgres server. They create and drop their own database there. They must never read `DATABASE_URL`, because Bun loads it from `.env` and it can be the real one.
 
 ## Rules
 
 - **One LLM entry point.** `runTask` in `src/llm/run.ts` is the only function that calls a model. Models are chosen in `.env`, not in code.
-- **Pure domain code (planned).** Files in `src/domain/` do no I/O: no database, network, clock or environment reads. Pass those values in. Everything there has unit tests.
-- **Graph rules live in code (planned).** `src/domain/graph.ts` enforces them, never a prompt. Reject self-edges, duplicates and any edge that creates a cycle. Match a new concept on normalized title and aliases before creating it. Insert in one transaction that holds `pg_advisory_xact_lock`.
+- **Pure domain code.** Files in `src/domain/` do no I/O: no database, network, clock or environment reads. Pass those values in. Everything there has unit tests.
+- **Graph rules live in code.** `src/domain/graph.ts` enforces them, never a prompt. See "Knowledge graph".
 - **No answer keys on the client (planned).** Never send an answer key or rubric to the browser before the exercise is graded. This includes Server Component props and Server Action results.
-- **Mutations (planned)** go through Server Actions in `src/server/actions/`.
+- **Mutations** go through Server Actions in `src/server/actions/`.
+
+## Knowledge graph
+
+- Only `src/db/queries/graph.ts` writes concepts and edges. Each write loads the graph and inserts in one transaction that holds the advisory lock. Call the model before the transaction, never inside it.
+- Self-edges, duplicates and edges that close a cycle are skipped and logged. The rest of the list is kept.
+- A new concept is matched on normalized title and aliases first. One of the two titles must be involved: a shared alias alone does not match, because "scalar product" names both the dot product and the inner product.
+- `slug` is the normalized title, so its unique constraint backs up the title match. It is not a URL. Pages use the id.
+- `seedGraph` in `src/server/seed.ts` adds the target and two levels, with at most 12 new concepts. `expanded_at` stays null when a concept has no prerequisites yet, and `expandConcept` can add them later.
+- Concepts at level `middle` are foundational and never expand.
+- Show model text with `RichText`, which renders formulas with the same KaTeX that `validate.ts` checks with.
 
 ## Database
 
@@ -46,7 +58,7 @@ bunx supabase db push --remote
 
 ## LLM layer
 
-- Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`.
+- Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`. `resolveSeed` and `expandGraph` have one output per concept name, and other names fail with a list of the saved ones.
 - `runTask` validates the schema, every formula (`validate.ts`) and `check`. It retries once with the errors, then throws `LlmOutputError`. It logs each live call to `llm_calls`.
 - In output schemas, use `.nullable()` instead of optional fields and unions. Providers support those differently.
 - Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst.
@@ -60,7 +72,7 @@ bunx supabase db push --remote
 - `compileTypst` in `src/lib/typst-compiler.ts` is the only code that uses the browser compiler. It runs one compile at a time.
 - Show the SVG through an `<img>` blob URL. Never inject it as HTML.
 - Typst renames symbols between versions. `tests/typst-compile.test.ts` compiles every palette snippet, so add new ones to `MATH_SNIPPETS`.
-- The tests use Typst's native compiler, so they do not cover the browser's fonts or SVG output. After you change `typst-compiler.ts`, check the preview in a browser.
+- The tests use Typst's native compiler, so they do not cover the browser's fonts or SVG output. After you change `typst-compiler.ts`, check the preview in a browser at `/typst`, a temporary page.
 - Keep all `@myriaddreamin/*` packages on the same exact version.
 - The WASM files come from `public/typst/`, which Git ignores. Fonts come from the library's default CDN, so the preview needs a network connection.
 

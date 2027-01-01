@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LlmCallRecord } from "@/db/queries/llm-calls";
+import { MissingFixtureError } from "@/llm/fixtures";
+import expandGraphCases from "@/llm/fixtures/expand-graph.json";
+import resolveSeedCases from "@/llm/fixtures/resolve-seed.json";
 import { LlmOutputError, runTask } from "@/llm/run";
 import type { Exercise } from "@/llm/tasks/write-exercises";
 
@@ -227,6 +230,34 @@ describe("runTask, fixture", () => {
       existing: [],
     });
     expect(diagnosis.cause).toBe("prerequisite");
+  });
+
+  test.each(resolveSeedCases.flatMap((item) => item.for))(
+    "has a usable resolveSeed output for %s",
+    async (seed) => {
+      const { candidates } = await runTask("resolveSeed", { seed });
+      expect(candidates.length).toBeGreaterThan(0);
+    },
+  );
+
+  test.each(expandGraphCases.flatMap((item) => item.for))(
+    "has a usable expandGraph output for %s",
+    async (title) => {
+      const { prerequisites } = await runTask("expandGraph", {
+        concept: { ...concept, title },
+        existing: [],
+        maxPrerequisites: 4,
+      });
+      expect(prerequisites.length).toBeGreaterThan(0);
+    },
+  );
+
+  test("names the saved seeds when a seed has no fixture", async () => {
+    const error = await runTask("resolveSeed", { seed: "Topology" }).catch(
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(MissingFixtureError);
+    expect(error.message).toContain("Hilbert Space");
   });
 
   test("verifyLesson refuses input that contains an answer key", async () => {
