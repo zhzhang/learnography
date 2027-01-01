@@ -46,6 +46,23 @@ export function toTypstSource(mode: MathInputMode, value: string): string {
   return mode === "formula" ? `$ ${value.trim()} $` : value;
 }
 
+const WRAPPED_FORMULA = /^\$ ([\s\S]*) \$$/;
+
+/** Puts a stored answer back into the editor. */
+export function fromStoredAnswer(
+  kind: "numeric" | "formula" | "short_answer" | "proof" | "multiple_choice",
+  answer: string,
+): { mode: MathInputMode; text: string } {
+  if (kind === "numeric" || kind === "multiple_choice") {
+    return { mode: "proof", text: answer };
+  }
+  const wrapped = WRAPPED_FORMULA.exec(answer);
+  if (wrapped && !wrapped[1].includes("\n")) {
+    return { mode: "formula", text: wrapped[1] };
+  }
+  return { mode: "proof", text: answer };
+}
+
 // One line, so that compiler line numbers are off by exactly PREAMBLE_LINES.
 const PREAMBLE: Record<MathInputMode, string> = {
   formula:

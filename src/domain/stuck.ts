@@ -32,6 +32,54 @@ const DETOUR_AT = 3;
 const withoutBlanks = (history: StuckEvent[]) =>
   history.filter(({ kind }) => kind !== "blank");
 
+type Revisable = {
+  id: string;
+  score: number | null;
+  feedback: { blank: boolean; revises?: string | null } | null;
+  diagnosis?: unknown;
+  cause?: unknown;
+  gap?: unknown;
+  explanation?: unknown;
+};
+
+const diagnosed = (row: Revisable) =>
+  row.diagnosis != null || row.cause != null || row.explanation != null;
+
+/**
+ * A reopened answer replaces the try it revises. The stuck flow then still sees
+ * one miss, or a pass, instead of a second failed attempt.
+ */
+export function currentTries<T extends Revisable>(history: T[]): T[] {
+  const tries: T[] = [];
+  const indexOf = new Map<string, number>();
+  for (const row of history) {
+    const revises =
+      row.score !== null ? (row.feedback?.revises ?? null) : null;
+    const index = revises === null ? undefined : indexOf.get(revises);
+    if (index === undefined) {
+      indexOf.set(row.id, tries.length);
+      tries.push(row);
+      continue;
+    }
+    const previous = tries[index];
+    const keep = diagnosed(row) ? row : previous;
+    tries[index] = {
+      ...previous,
+      ...row,
+      id: previous.id,
+      diagnosis: keep.diagnosis,
+      cause: keep.cause,
+      gap: keep.gap,
+      explanation: keep.explanation,
+      feedback: row.feedback
+        ? { ...row.feedback, revises: null }
+        : row.feedback,
+    };
+    indexOf.set(row.id, index);
+  }
+  return tries;
+}
+
 /** "I am stuck" counts as the second miss, or as one more miss after that. */
 function countStrikes(events: StuckEvent[]): number {
   return events.reduce(

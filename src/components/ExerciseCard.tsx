@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useId, useState, useTransition } from "react";
+import { type FormEvent, useEffect, useId, useState, useTransition } from "react";
 import { GradeResult } from "@/components/GradeResult";
 import { MathInput } from "@/components/MathInput";
 import { RichText, RichTextBlock } from "@/components/RichText";
@@ -15,11 +15,15 @@ import {
 } from "@/components/ui";
 import { type Draft, useDraft } from "@/components/useDraft";
 import type { ExerciseView } from "@/db/queries/exercises";
-import { type ExerciseProgress, isCodeGraded } from "@/domain/grading";
+import {
+  canReopen,
+  type ExerciseProgress,
+  isCodeGraded,
+} from "@/domain/grading";
 import { getHint, getSolution, submitAnswer } from "@/server/actions/exercises";
 import { askForHelp } from "@/server/actions/stuck";
 import type { ActionResult } from "@/server/action-result";
-import { toTypstSource } from "@/lib/typst-source";
+import { fromStoredAnswer, toTypstSource } from "@/lib/typst-source";
 
 type Props = {
   exercise: ExerciseView;
@@ -41,12 +45,36 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
   // Not a transition: React would keep `grading` set until this is over, too.
   const [looking, setLooking] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { latest, passed, help, seen } = progress;
   const isNewVersion = exercise.variantOfId !== null;
   /** The answer form is closed, because another step comes first. */
   const waits =
     help?.kind === "detour" || (help?.kind === "variant" && help.writing);
+  const retryAfterHelp = help?.kind === "slip" || help?.kind === "explained";
+  const reopenable = canReopen(kind);
+  const showForm =
+    !waits &&
+    (kind === "multiple_choice"
+      ? !passed
+      : latest === null || editing || retryAfterHelp);
   const opened = draft.hints.length;
+
+  const restore = (answer: string) => {
+    if (kind === "numeric") {
+      updateDraft({ text: answer });
+      return;
+    }
+    updateDraft(fromStoredAnswer(kind, answer));
+  };
+
+  useEffect(() => {
+    if (retryAfterHelp && latest) {
+      restore(latest.answer);
+    }
+    // Restore the graded answer when help asks the learner to try again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryAfterHelp, latest?.id]);
 
   /** Runs a Server Action and shows its error. */
   async function call<T>(
@@ -84,10 +112,20 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
   const submit = (answer: string) =>
     startGrading(() =>
       call(
-        submitAnswer({ exerciseId: id, answer, hintsUsed: opened, seen }),
+        submitAnswer({
+          exerciseId: id,
+          answer,
+          hintsUsed: opened,
+          seen,
+          revises:
+            reopenable && editing && latest && !retryAfterHelp
+              ? latest.id
+              : null,
+        }),
         (next) => {
           onProgress(next);
           setAsking(false);
+          setEditing(false);
           if (next.help?.kind === "needed") {
             void lookForGap(next.seen, null);
           }
@@ -121,7 +159,7 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
         <RichTextBlock>{exercise.prompt}</RichTextBlock>
       </header>
 
-      {passed || waits ? null : (
+      {showForm ? (
         <AnswerForm
           exercise={exercise}
           draft={draft}
@@ -129,7 +167,18 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
           pending={grading || looking}
           onSubmit={submit}
         />
-      )}
+      ) : null}
+
+      {editing && !retryAfterHelp ? (
+        <button
+          type="button"
+          className={`${SECONDARY_BUTTON} self-start`}
+          disabled={grading || looking}
+          onClick={() => setEditing(false)}
+        >
+          Cancel
+        </button>
+      ) : null}
 
       <p role="status" className={`${MUTED} empty:hidden`}>
         {grading && !isCodeGraded(kind)
@@ -144,14 +193,33 @@ export function ExerciseCard({ exercise, label, progress, onProgress }: Props) {
         </p>
       ) : null}
 
-      {latest && !grading ? (
+      {latest && !grading && !editing ? (
         <>
-          {passed && !isCodeGraded(kind) ? (
+          {reopenable && !showForm ? (
             <div className="flex flex-col gap-2">
               <h3 className="text-sm font-medium">Your answer</h3>
-              <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-zinc-100 p-3 text-xs dark:bg-zinc-900">
-                {latest.answer}
-              </pre>
+              {kind === "numeric" ? (
+                <p className="rounded-lg bg-zinc-100 p-3 text-sm dark:bg-zinc-900">
+                  {latest.answer}
+                </p>
+              ) : (
+                <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-zinc-100 p-3 text-xs dark:bg-zinc-900">
+                  {latest.answer}
+                </pre>
+              )}
+              {!waits ? (
+                <button
+                  type="button"
+                  className={`${SECONDARY_BUTTON} self-start`}
+                  disabled={looking}
+                  onClick={() => {
+                    restore(latest.answer);
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </button>
+              ) : null}
             </div>
           ) : null}
           <GradeResult

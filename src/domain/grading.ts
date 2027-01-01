@@ -24,6 +24,10 @@ export type GradedItem = {
   evidence: string;
 };
 
+/** Multiple choice stays a single choice. Every other kind can be reopened. */
+export const canReopen = (kind: ExerciseKind): boolean =>
+  kind !== "multiple_choice";
+
 /** What `attempts.feedback` stores. It has all that the browser may see. */
 export type AttemptFeedback = {
   feedback: string;
@@ -36,6 +40,11 @@ export type AttemptFeedback = {
     originalScore: number;
     originalItems: GradedItem[];
   } | null;
+  /**
+   * The graded attempt this row reopens. Null on a first try or a new try after
+   * help. Older rows may omit it.
+   */
+  revises?: string | null;
 };
 
 /**

@@ -13,6 +13,7 @@ import {
 import type { AttemptFeedback } from "../../domain/grading";
 import { coreStep, STALL_MS } from "../../domain/lesson";
 import {
+  currentTries,
   nestedDetours,
   type StoredDiagnosis,
   type StuckEvent,
@@ -87,7 +88,7 @@ export function getHistory(
 }
 
 export const toEvents = (history: HistoryRow[]): StuckEvent[] =>
-  history.map(({ score, feedback, diagnosis }) =>
+  currentTries(history).map(({ score, feedback, diagnosis }) =>
     toStuckEvent({
       score,
       blank: feedback?.blank ?? false,

@@ -27,6 +27,7 @@ import { LEARNER_ID } from "../domain/constants";
 import {
   type AttemptFeedback,
   type ExerciseProgress,
+  canReopen,
   gradeByCode,
   isBlankAnswer,
   isCodeGraded,
@@ -110,6 +111,7 @@ export async function gradeAnswer(
         items: [],
         blank: false,
         dispute: null,
+        revises: null,
       },
     };
   }
@@ -123,6 +125,7 @@ export async function gradeAnswer(
         items: [],
         blank: true,
         dispute: null,
+        revises: null,
       },
     };
   }
@@ -133,7 +136,7 @@ export async function gradeAnswer(
   const items = toGradedItems(rubric, marks);
   return {
     score: scoreItems(items),
-    feedback: { feedback, items, blank: false, dispute: null },
+    feedback: { feedback, items, blank: false, dispute: null, revises: null },
   };
 }
 
@@ -143,6 +146,8 @@ type Submission = {
   hintsUsed: number;
   /** The newest row that the learner saw. Without it, nothing is a repeat. */
   seen?: string | null;
+  /** The graded attempt this submission reopens. Null for a new try. */
+  revises?: string | null;
 };
 
 /**
@@ -166,6 +171,27 @@ const waitsForDetour = async (db: Db | Transaction, exerciseId: string) =>
     (detour) => detour.exerciseId === exerciseId,
   );
 
+/** A reopen must name the latest graded attempt of an exercise that allows it. */
+async function requireRevision(
+  db: Db | Transaction,
+  exercise: PrivateExercise,
+  revises: string | null,
+): Promise<string | null> {
+  if (revises === null) {
+    return null;
+  }
+  if (!canReopen(exercise.kind)) {
+    throw new InputError("This answer cannot be reopened.");
+  }
+  const latest = (await getHistory(db, LEARNER_ID, exercise.id)).findLast(
+    ({ score }) => score !== null,
+  );
+  if (!latest || latest.id !== revises) {
+    throw new InputError("This answer can no longer be edited. Reload the page.");
+  }
+  return revises;
+}
+
 /** Grades an answer and saves it. Nothing is saved when grading fails. */
 export async function submitAttempt(
   input: Submission,
@@ -181,7 +207,10 @@ export async function submitAttempt(
   if (await waitsForDetour(db, exercise.id)) {
     throw paused;
   }
-  const { score, feedback } = await gradeAnswer(exercise, input.answer, run);
+  const revises = await requireRevision(db, exercise, input.revises ?? null);
+  const graded = await gradeAnswer(exercise, input.answer, run);
+  const score = graded.score;
+  const feedback = { ...graded.feedback, revises };
   const passed = score >= PASS_SCORE;
   const ending = await readEnding(db, now());
   await withLearnerLock(db, LEARNER_ID, async (tx) => {
@@ -192,6 +221,7 @@ export async function submitAttempt(
     if (!passed && (await waitsForDetour(tx, exercise.id))) {
       throw paused;
     }
+    await requireRevision(tx, exercise, revises);
     await insertAttempt(tx, {
       learnerId: LEARNER_ID,
       exerciseId: exercise.id,
@@ -255,6 +285,7 @@ export async function disputeAttempt(
       items,
       blank: false,
       dispute: { changed, originalScore: score, originalItems: first.items },
+      revises: first.revises ?? null,
     });
     if (!saved) {
       return;

@@ -23,6 +23,7 @@ import {
 import { STALL_MS } from "../../domain/lesson";
 import {
   type Cause,
+  currentTries,
   type HelpView,
   needsDiagnosis,
   type StuckEvent,
@@ -438,7 +439,7 @@ export async function getProgress(
         latest:
           graded.length > 0 ? toView(graded[graded.length - 1]) : null,
         help: toHelp(
-          history,
+          currentTries(history),
           own[0],
           variants.some(({ variantOfId }) => variantOfId === id),
           now,
