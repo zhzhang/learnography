@@ -114,3 +114,58 @@ export function moveStep(
 /** Two or three quick checks fit between the cards. */
 export const quickCheckCount = (cardCount: number): number =>
   cardCount > 3 ? 3 : 2;
+
+/** The hook, the cards and the recap, each with the index a correction uses. */
+export function tutorialSections(
+  cards: StoredCards,
+): (Section & { index: number })[] {
+  return toSections(cards).map((section, index) => ({ ...section, index }));
+}
+
+/** The saved step that belongs to an exercise, so Continue can name the place. */
+export function stepForExercise(
+  afterCard: number | null,
+  cardCount: number,
+): number {
+  return afterCard === null ? coreStep(cardCount) : 2 * afterCard + 2;
+}
+
+/**
+ * The first exercise the learner has not tried, in lesson order. Used to restore
+ * the right place when a session is opened again.
+ */
+export function resumeExerciseId(
+  exercises: { id: string; afterCard: number | null }[],
+  attempted: (id: string) => boolean,
+): string | null {
+  const ordered = [...exercises].sort((a, b) => {
+    if (a.afterCard === null) {
+      return 1;
+    }
+    if (b.afterCard === null) {
+      return -1;
+    }
+    return a.afterCard - b.afterCard;
+  });
+  return ordered.find(({ id }) => !attempted(id))?.id ?? null;
+}
+
+/** Finish needs a ready lesson, every shown exercise tried, and no side quest. */
+export function canFinishLesson({
+  status,
+  detour,
+  exercises,
+  attempted,
+}: {
+  status: LessonStatus;
+  detour: boolean;
+  exercises: { id: string }[];
+  attempted: (id: string) => boolean;
+}): boolean {
+  return (
+    status === "ready" &&
+    !detour &&
+    exercises.length > 0 &&
+    exercises.every(({ id }) => attempted(id))
+  );
+}

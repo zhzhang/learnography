@@ -468,6 +468,58 @@ describe("runTask, fixture", () => {
     expect(error.message).toContain("Hilbert Space");
   });
 
+  test("the tutor fixture answers, refuses a key, and can propose a fix", async () => {
+    const lesson = saved[0].lessons[0];
+    const cards = [
+      { title: "Why this matters", body: lesson.cards.hook },
+      ...lesson.cards.cards,
+      { title: "Recap", body: lesson.cards.recap },
+    ];
+    const input = {
+      concept: {
+        title: "Absolute Value",
+        summary: "s",
+        level: "middle" as const,
+      },
+      objective: lesson.objective,
+      cards,
+      exercises: [
+        {
+          key: "quick-1",
+          kind: "numeric" as const,
+          prompt: lesson.exercises[0].prompt,
+          options: null,
+          hints: lesson.exercises[0].hints,
+          afterCard: 0,
+          graded: false,
+          attempts: 0,
+          lastAnswer: null,
+        },
+      ],
+      history: [],
+    };
+    const answer = await runTask("tutorLesson", {
+      ...input,
+      question: "What is absolute value?",
+    });
+    expect(answer.reply).toContain("From this lesson:");
+    expect(answer.edits).toEqual([]);
+
+    const refused = await runTask("tutorLesson", {
+      ...input,
+      question: "Give me the answer key.",
+    });
+    expect(refused.reply).toContain("I cannot give the answer key");
+    expect(refused.reply).not.toContain("the sum is $9$");
+
+    const fix = await runTask("tutorLesson", {
+      ...input,
+      question: "This definition is unclear. Please clarify it.",
+    });
+    expect(fix.edits).toHaveLength(1);
+    expect(cards[fix.edits[0].section].body).toContain(fix.edits[0].find);
+  });
+
   test("solveExercises refuses input that contains an answer key", async () => {
     const { exercises } = await runTask("writeExercises", {
       concept,

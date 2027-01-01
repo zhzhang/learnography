@@ -143,6 +143,18 @@ export async function getPrivateExercise(
   return row ?? null;
 }
 
+/** Lesson exercises with their keys. The tutor uses this on the server only. */
+export function listPrivateLessonExercises(
+  db: Db,
+  lessonId: string,
+): Promise<PrivateExercise[]> {
+  return db
+    .select()
+    .from(exercises)
+    .where(eq(exercises.lessonId, lessonId))
+    .orderBy(sql`${exercises.afterCard} asc nulls last`, asc(exercises.id));
+}
+
 export const toExerciseRow = (exercise: Exercise) => ({
   kind: exercise.kind,
   afterCard: exercise.afterCard,

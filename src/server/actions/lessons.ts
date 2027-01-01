@@ -22,8 +22,8 @@ import {
   startNextLesson,
 } from "@/server/lessons";
 
-/** The next lesson is prefetched once the learner is past the first card. */
-const PREFETCH_FROM_STEP = 2;
+/** The next lesson is prefetched once the learner has opened the cards. */
+const PREFETCH_FROM_STEP = 1;
 
 async function requireSession(id: string): Promise<LessonSession> {
   const session = await getLessonSession(getDb(), LEARNER_ID, id);

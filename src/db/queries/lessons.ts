@@ -122,6 +122,22 @@ export async function getLesson(db: Db, id: string): Promise<Lesson | null> {
   return lesson ?? null;
 }
 
+/** Saves cards of a lesson that is already readable. Generation uses its own writes. */
+export async function saveReadyCards(
+  db: Db,
+  id: string,
+  cards: StoredCards,
+): Promise<boolean> {
+  const updated = await db
+    .update(lessons)
+    .set({ cards })
+    .where(
+      and(eq(lessons.id, id), inArray(lessons.status, ["cards_ready", "ready"])),
+    )
+    .returning({ id: lessons.id });
+  return updated.length > 0;
+}
+
 export async function getLearner(
   db: Db,
   learnerId: string,
