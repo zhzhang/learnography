@@ -122,6 +122,7 @@ export type ExercisePrompt = z.infer<typeof exercisePrompt>;
 
 export const FORMAT_RULES = `Format:
 - Write Markdown. Put inline math in $...$ and display math in $$...$$, as LaTeX that KaTeX can render. Do not use \\( \\) or \\[ \\].
+- Write absolute values and norms as \\lvert x \\rvert and \\lVert x \\rVert, because a minus sign after a plain | gets the wrong spacing.
 - Keep each inline formula on one line. Write a literal dollar sign as \\$.
 - Put Typst code or a quotation of the learner's raw answer in backticks.`;
 
