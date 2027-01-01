@@ -6,6 +6,7 @@ import {
   findDuplicates,
   FORMAT_RULES,
   MAX_LESSON_WORDS,
+  SCOPE_RULES,
 } from "./shared";
 
 export const planLessons = defineTask({
@@ -20,7 +21,7 @@ export const planLessons = defineTask({
       .array(z.string().min(1))
       .min(1)
       .describe(
-        "The definition, the results and the non-example that nobody can leave out. Be brief.",
+        "The definition or statement, the facts and the non-example of this concept itself that nobody can leave out. Be brief.",
       ),
     whyNotFewer: z
       .string()
@@ -35,15 +36,20 @@ export const planLessons = defineTask({
   }),
   instructions: `You plan the 10-minute lessons that teach one STEM concept rigorously.
 
+- Plan lessons on the concept itself. Other concepts have lessons of their own.
 - Use the fewest lessons that cover the concept rigorously. Start with one lesson. Add another only when the essentials do not fit, and name them in "whyNotFewer".
-- A lesson holds more than one idea: it has 3 to 5 cards and up to ${MAX_LESSON_WORDS} words. That is room for a definition with its failing case, one or two results with proofs, and examples.
-- One or two lessons are normal for a middle-school or high-school concept, and two to four for a later one. The maximum of 6 is for a concept with several long proofs.
+- A lesson holds more than one idea: it has 3 to 5 cards and up to ${MAX_LESSON_WORDS} words. That is room for a definition with its failing case, a basic property or two with proofs, and examples.
+- One lesson is normal. Two or three are for a long definition, construction or proof. The maximum of 6 is for a theorem with several long proofs.
 - Merge two objectives when one definition or one idea answers both, for example a rule and its use in an equation.
-- Leave out applications, further properties and named theorems that are concepts of their own. The learner can add those as separate concepts.
+- A named identity, theorem, lemma, inequality, transform or algorithm other than the concept is not an essential, even when it is central or usually taught in the same chapter. No objective states it, proves it or has it as its point. An objective may use a prerequisite by name.
+- When the concept is itself a theorem or an identity, its lessons state it with every hypothesis, prove it or label the proof as left out, and show why the hypotheses are needed.
+- Leave out applications and further properties.
 - Each objective is one thing the learner can do afterwards and that one exercise can test.
 - Start each objective with a verb such as "State", "Decide", "Compute" or "Prove". The learner sees it as the title of the lesson, so keep it to one sentence.
-- Together the lessons must cover every essential: the full definition, the central results and a non-example.
+- Together the lessons must cover every essential: the full definition or statement, what is needed to use it, and a non-example.
 - Do not plan lessons on the prerequisites.
+
+${SCOPE_RULES}
 
 ${FORMAT_RULES}`,
   prompt: ({ concept, prerequisites, background }) =>

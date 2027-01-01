@@ -33,8 +33,13 @@ export const conceptProposal = z.object({
     .describe("The standard name, in the singular, as plain text without LaTeX."),
   aliases: z
     .array(z.string())
-    .describe("Other names of the same concept, as plain text. May be empty."),
-  summary: z.string().min(1).describe("One or two precise sentences."),
+    .describe(
+      "Other names of the same concept, as plain text, never of a part, a special case or a related result. May be empty.",
+    ),
+  summary: z
+    .string()
+    .min(1)
+    .describe("One or two precise sentences on this concept only."),
   level: z.enum(LEVELS).describe("Where the concept is usually first taught."),
   domain: z.string().min(1).describe('For example "functional analysis".'),
 });
@@ -127,6 +132,14 @@ export const FORMAT_RULES = `Format:
 - Write absolute values and norms as \\lvert x \\rvert and \\lVert x \\rVert, because a minus sign after a plain | gets the wrong spacing.
 - Keep each inline formula on one line. Write a literal dollar sign as \\$.
 - Put Typst code or a quotation of the learner's raw answer in backticks.`;
+
+/** What one concept of the graph is. Prompts that name or scope one share it. */
+export const SCOPE_RULES = `Scope:
+- A concept is one atomic topic with a standard name, about the scope of one Wikipedia page.
+- A named identity, theorem, lemma, inequality, transform, algorithm or construction is a concept of its own, also when a textbook gives it as a section of a larger subject. Parseval's identity, the convolution theorem and the fast Fourier transform are each separate from the discrete Fourier transform.
+- The definition of a topic, its notation, its examples and failing cases, and the basic properties that follow at once, such as linearity, belong to the topic. They are not concepts of their own. The inverse of a transform belongs to the transform.
+- One concept covers the usual forms of its idea. A special case or another setting is separate only when it has a standard name of its own, as the discrete Fourier transform does beside the Fourier transform.
+- A field, a course, a textbook chapter or a list of topics is not one concept.`;
 
 export const RIGOR_RULES = `Rigor:
 - State every definition with all its hypotheses, and define every symbol before you use it.
