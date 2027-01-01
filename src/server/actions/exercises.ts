@@ -24,11 +24,21 @@ const optionalText = (max: number) =>
     .max(max)
     .transform((text) => text || null);
 
+/** A pass can end a side quest. That also changes the page it returns to. */
+function refreshAfterPass(progress: ExerciseProgress): ExerciseProgress {
+  if (progress.passed) {
+    refresh();
+  }
+  return progress;
+}
+
 /** Grades an answer. This is the first response that can mention the rubric. */
 export async function submitAnswer(input: {
   exerciseId: string;
   answer: string;
   hintsUsed: number;
+  /** `progress.seen`, so that a double submit counts once. */
+  seen: string | null;
 }): Promise<ActionResult<ExerciseProgress>> {
   return runAction(
     "grade the answer",
@@ -36,9 +46,10 @@ export async function submitAnswer(input: {
       exerciseId: z.uuid(),
       answer: z.string().max(MAX_ANSWER_LENGTH),
       hintsUsed: z.int().min(0).max(100),
+      seen: z.uuid().nullable(),
     }),
     input,
-    (parsed) => submitAttempt(parsed),
+    async (parsed) => refreshAfterPass(await submitAttempt(parsed)),
   );
 }
 
@@ -53,7 +64,7 @@ export async function disputeGrade(input: {
       objection: optionalText(MAX_NOTE_LENGTH),
     }),
     input,
-    (parsed) => disputeAttempt(parsed),
+    async (parsed) => refreshAfterPass(await disputeAttempt(parsed)),
   );
 }
 

@@ -1,4 +1,6 @@
 import { type Db, getDb } from "../db/client";
+import { getDetour, getHistory } from "../db/queries/detours";
+import { getPrivateExercise } from "../db/queries/exercises";
 import { getConcept, listNeighbors } from "../db/queries/graph";
 import {
   claimLesson,
@@ -33,7 +35,13 @@ export type Overrides = {
   now?: () => Date;
 };
 
-const clock = () => new Date();
+export const clock = () => new Date();
+
+/** The learning day that `now` belongs to. */
+export async function readDay(db: Db, now: Date): Promise<string> {
+  const { timezone } = await getLearner(db, LEARNER_ID);
+  return learningDay(now, timezone);
+}
 
 type LessonInput = TaskInput<"writeCards">;
 
@@ -77,6 +85,7 @@ export async function writeLessonExercises(
         practice: 0,
         difficulty: null,
         focus: null,
+        variantOf: null,
         avoid: [],
       },
       run,
@@ -121,6 +130,27 @@ export async function planConcept(
   return listCoreLessons(db, conceptId);
 }
 
+/** What a detour lesson must fix: the gap, and how it showed. */
+async function readGap(db: Db, lessonId: string): Promise<LessonInput["gap"]> {
+  const detour = await getDetour(db, LEARNER_ID, { lessonId });
+  const exercise = detour && (await getPrivateExercise(db, detour.exerciseId));
+  if (!exercise) {
+    throw new Error(`Lesson ${lessonId} has no detour.`);
+  }
+  // The exercise waits for the detour, so its history ends with the diagnosis.
+  const history = await getHistory(db, LEARNER_ID, exercise.id);
+  const diagnosis = history.findLast((row) => row.diagnosis)?.diagnosis;
+  if (!diagnosis) {
+    throw new Error(`The detour ${detour.id} has no diagnosis.`);
+  }
+  return {
+    missing: diagnosis.gap,
+    exercise: exercise.prompt,
+    answers: history.map(({ answer }) => answer).filter(Boolean),
+    note: diagnosis.note,
+  };
+}
+
 async function readLessonInput(db: Db, lesson: Lesson): Promise<LessonInput> {
   const [concept, prerequisites, plan, { background }] = await Promise.all([
     getConcept(db, LEARNER_ID, lesson.conceptId),
@@ -142,7 +172,7 @@ async function readLessonInput(db: Db, lesson: Lesson): Promise<LessonInput> {
       .map(({ objective }) => objective),
     nextObjective: index < 0 ? null : (plan[index + 1]?.objective ?? null),
     background,
-    gap: null,
+    gap: lesson.kind === "detour" ? await readGap(db, lesson.id) : null,
   };
 }
 
@@ -239,11 +269,10 @@ export async function startNextLesson(
   }
   // Before the session, so that a session never belongs to an unclaimed lesson.
   const job = await claimLesson(db, lesson.id, now());
-  const { timezone } = await getLearner(db, LEARNER_ID);
   const sessionId = await openSession(db, {
     learnerId: LEARNER_ID,
     lesson,
-    localDate: learningDay(now(), timezone),
+    localDate: await readDay(db, now()),
   });
   return { sessionId, job };
 }
@@ -260,22 +289,25 @@ export async function saveStep(
   await updateStep(db, session.id, step);
 }
 
-/** Completes the session. Only a ready lesson with an attempt at its core can be. */
+/**
+ * Completes the session. Only a ready lesson with an attempt at its core can be.
+ * A detour lesson completes when its core exercise is passed, never here.
+ */
 export async function finishSession(
   session: LessonSession,
   coreAttempted: boolean,
   { db = getDb(), now = clock }: Overrides = {},
 ): Promise<boolean> {
-  if (session.lesson.status !== "ready" || !coreAttempted) {
+  const { status, kind } = session.lesson;
+  if (status !== "ready" || kind === "detour" || !coreAttempted) {
     return false;
   }
-  const { timezone } = await getLearner(db, LEARNER_ID);
   const completedAt = now();
   await completeSession(
     db,
     session.id,
     completedAt,
-    learningDay(completedAt, timezone),
+    await readDay(db, completedAt),
   );
   return true;
 }

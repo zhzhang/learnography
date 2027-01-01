@@ -36,5 +36,10 @@ async function Lesson({ params }: Pick<Props, "params">) {
   if (!view) {
     notFound();
   }
-  return <LessonPlayer key={view.sessionId} view={view} />;
+  // A new version of the core exercise starts the player again, at the step that
+  // the server has set. Next.js keeps the state of a page that the learner left.
+  const replaced = view.exercises.find((e) => e.variantOfId)?.variantOfId;
+  return (
+    <LessonPlayer key={`${view.sessionId}:${replaced ?? ""}`} view={view} />
+  );
 }

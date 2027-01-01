@@ -1,4 +1,5 @@
 import { getDb } from "../db/client";
+import { getDetour, listOrigins } from "../db/queries/detours";
 import {
   type ExerciseView,
   getProgress,
@@ -16,7 +17,17 @@ import {
   type LessonStatus,
   type StoredCards,
 } from "../domain/lesson";
+import { currentVersions } from "../domain/stuck";
 import type { Overrides } from "./lessons";
+import { originHref } from "./stuck";
+
+/** Set for a detour lesson. The learner knows it as a side quest. */
+export type DetourView = {
+  id: string;
+  status: "active" | "passed" | "already_known";
+  /** The concepts that wait for it, outermost first. The last one is next. */
+  origins: { title: string; href: string }[];
+};
 
 /** Everything the lesson player gets. It has no answer key and no rubric. */
 export type LessonView = {
@@ -32,6 +43,7 @@ export type LessonView = {
   completed: boolean;
   /** Whether the concept has another lesson to do. */
   hasNext: boolean;
+  detour: DetourView | null;
 };
 
 export async function loadLessonView(
@@ -47,16 +59,21 @@ export async function loadLessonView(
     return null;
   }
   const { lesson, concept } = session;
-  const [exercises, plan] = await Promise.all([
+  const [versions, plan, detour] = await Promise.all([
     // Only after the lesson is ready, when the exercises are verified.
     lesson.status === "ready" ? listLessonExercises(db, lesson.id) : [],
     listLessonSummaries(db, LEARNER_ID, lesson.conceptId),
+    lesson.kind === "detour"
+      ? getDetour(db, LEARNER_ID, { lessonId: lesson.id })
+      : null,
   ]);
   const progress = await getProgress(
     db,
     LEARNER_ID,
-    exercises.map(({ id }) => id),
+    versions.map(({ id }) => id),
+    now(),
   );
+  const origins = detour ? await listOrigins(db, LEARNER_ID, detour) : [];
   return {
     sessionId: session.id,
     lessonId: lesson.id,
@@ -64,10 +81,18 @@ export async function loadLessonView(
     objective: lesson.objective,
     status: lesson.status,
     cards: lesson.cards,
-    exercises,
+    exercises: currentVersions(versions, progress),
     progress,
     currentStep: session.currentStep,
     completed: session.completedAt !== null,
     hasNext: plan.some(({ id, completed }) => !completed && id !== lesson.id),
+    detour: detour && {
+      id: detour.id,
+      status: detour.status,
+      origins: origins.map((origin) => ({
+        title: origin.title,
+        href: originHref(origin),
+      })),
+    },
   };
 }

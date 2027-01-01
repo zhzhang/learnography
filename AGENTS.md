@@ -2,7 +2,7 @@
 
 A single-user app that turns a STEM concept into rigorous 10-minute lessons, LLM-graded exercises and a prerequisite graph. Next.js App Router, React, strict TypeScript, Tailwind 4, managed with Bun.
 
-The Typst answer input, the database schema, the LLM layer, seeding, the knowledge graph, lessons and grading exist so far. Detours, streaks, XP, mastery and the home screen are not built yet.
+The Typst answer input, the database schema, the LLM layer, seeding, the knowledge graph, lessons, grading and detours exist so far. Streaks, XP, mastery, reviews and the home screen are not built yet.
 
 ## Commands
 
@@ -15,6 +15,7 @@ bun run lint
 bun run build
 bun run llm:check    # one small paid call per model role, needs .env
 bun run lessons:check  # paid calls: grades three proofs and writes two lessons
+bun run stuck:check    # paid calls: three diagnoses, a detour lesson, and one comparison that must reject a recorded variant. --full adds a re-explanation and a variant. Saves its output even when a check fails
 ```
 
 Run the tests, types, lint and build before you finish a change. Use Bun for everything: the owner's shell has no `node` on its PATH.
@@ -55,6 +56,21 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 - Errors that the browser may see are `InputError`s. `explainError` hides the message of any other error, because it can quote an answer key.
 - The player keeps drafts in `localStorage`. Everything else is saved on the server after each step.
 
+## Getting unstuck
+
+The learner sees a detour as a "side quest". The code says `detour`.
+
+- `src/domain/stuck.ts` decides between `retry`, `reteach` and `detour` from the attempt history. The diagnosis only supplies the cause. `src/server/stuck.ts` carries the decision out. Quick checks have no stuck flow.
+- "I am stuck" is a row in `attempts` without a score. Filter on `score` when you count or average attempts.
+- `attempts.diagnosis` is private, because `evidence` can quote the answer key. Only `gap` and `explanation` may reach the browser. `reteach` never gets the solution, because its output is shown before the exercise is solved.
+- Every change to attempts and detours runs in `withLearnerLock`. Take it before the graph lock. The browser sends back `progress.seen`, so that a double submit or an old tab changes nothing.
+- A detour opens in one transaction with its concept, edge, lesson and session. `prepareDetour` then writes the lesson and the variant and expands the concept, in `after()`. If the graph rules reject the concept, the learner gets a re-explanation.
+- A detour lesson ends with a pass on its core exercise, never with "Finish lesson". Leaving or passing an outer detour also ends the ones inside it.
+- A variant is an exercise with `variant_of_id`. It is written in advance, so always filter a list with `currentVersions` before you show it. `compareVariant` checks that it has the same idea, the same kinds of step and about the same length of solution, and no new concept. It may see the original and its key. The solver still must not see the variant's key. A mismatch is written again once. If that fails too, the original stays.
+- Next.js keeps the pages that the learner left. Call `refresh()` in an action that opens or ends a detour.
+
+For streaks, XP and the home screen: give credit for a detour only when its status is `passed`, not `already_known`. "Continue" must skip sessions of detours that are over, because "I already know this" leaves the session open.
+
 ## Database
 
 - `src/db/schema.ts` is the source of truth. Every table ends with `.enableRLS()` and has no policies, which closes Supabase's public Data API. The server connects through `DATABASE_URL`, as the table owner. Get the connection from `getDb()`.
@@ -73,13 +89,14 @@ bunx supabase db push --remote
 
 ## LLM layer
 
-- Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`. Graph tasks have one output per concept name. Lesson tasks share `lessons.json`, which covers Absolute Value and Hilbert Space. Other names fail with a list of the saved ones. The saved grader only looks for words, so it says nothing about a real model.
+- Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`. Graph tasks have one output per concept name. Lesson tasks share `lessons.json`, which covers Absolute Value, Hilbert Space and the detours to Closed Set and Limit of a Sequence. Other names fail with a list of the saved ones. The saved grader and the saved diagnoses only look for words, so they say nothing about a real model.
 - `runTask` validates the schema, every formula (`validate.ts`) and `check`. It retries once with the errors, then throws `LlmOutputError`. It logs each live call to `llm_calls`.
 - In output schemas, use `.nullable()` instead of optional fields and unions. Providers support those differently.
 - Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst. A field that quotes the learner must be listed in the task's `verbatim`, so that it is not checked as Markdown. Markdown that may quote the learner goes through `protectTypst` in the task's `tidy`, which puts Typst in backticks.
 - Code computes scores. `gradeAnswer` only marks rubric items.
 - `solveExercises` must not see answer keys. Its input schema rejects them.
-- Keep a model and its checker on different providers: `writeExercises` and `solveExercises`, `gradeAnswer` and `regradeAnswer`. The verifier's default reasoning is `medium` (`REASONING_VERIFIER`).
+- `compareVariant` may see the original exercise and its key, and the variant and its key. It must not be the same call that solves the variant.
+- Keep a model and its checker on different providers: `writeExercises` and `solveExercises`, `writeExercises` and `compareVariant`, `gradeAnswer` and `regradeAnswer`. The verifier's default reasoning is `medium` (`REASONING_VERIFIER`).
 
 ## Typst input
 

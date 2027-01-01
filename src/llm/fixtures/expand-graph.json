@@ -432,5 +432,60 @@
         }
       ]
     }
+  },
+  {
+    "for": [
+      "Closed Set"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Metric Space",
+            "aliases": [],
+            "summary": "A set $X$ with a distance $d : X \\times X \\to [0, \\infty)$ that is symmetric, satisfies the triangle inequality and is zero exactly when its arguments are equal.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "A closed set is a subset of a metric space."
+        },
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Limit of a Sequence",
+            "aliases": [
+              "sequence limit"
+            ],
+            "summary": "The point $L$ such that for every $\\varepsilon > 0$, all terms of the sequence from some index on are within $\\varepsilon$ of $L$.",
+            "level": "undergrad",
+            "domain": "real analysis"
+          },
+          "reason": "The definition asks for the limits of sequences in the set."
+        }
+      ]
+    }
+  },
+  {
+    "for": [
+      "Limit of a Sequence"
+    ],
+    "output": {
+      "prerequisites": [
+        {
+          "existingConceptId": null,
+          "newConcept": {
+            "title": "Absolute Value",
+            "aliases": [
+              "modulus of a real number"
+            ],
+            "summary": "The distance $|x|$ of a real number $x$ from zero.",
+            "level": "middle",
+            "domain": "arithmetic"
+          },
+          "reason": "The distance between a term and the limit is $|x_n - L|$."
+        }
+      ]
+    }
   }
 ]

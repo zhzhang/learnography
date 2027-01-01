@@ -16,7 +16,7 @@ import {
   type StoredCards,
 } from "../../domain/lesson";
 import type { Exercise } from "../../llm/tasks/write-exercises";
-import type { Db } from "../client";
+import type { Db, Transaction } from "../client";
 import {
   concepts,
   exercises,
@@ -261,7 +261,7 @@ export function finishLesson(
 
 /** Opens the unfinished session of a lesson, or starts one. */
 export function openSession(
-  db: Db,
+  db: Db | Transaction,
   input: { learnerId: string; lesson: Lesson; localDate: string },
 ): Promise<string> {
   const { learnerId, lesson, localDate } = input;

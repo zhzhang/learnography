@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { diagnoseGap } from "@/llm/tasks/diagnose-gap";
+import { reteach } from "@/llm/tasks/reteach";
 import { expandGraph } from "@/llm/tasks/expand-graph";
 import { gradeAnswer, regradeAnswer } from "@/llm/tasks/grade-answer";
 import { resolveSeed } from "@/llm/tasks/resolve-seed";
 import { writeCards } from "@/llm/tasks/write-cards";
 import { planLessons } from "@/llm/tasks/plan-lessons";
+import { compareVariant } from "@/llm/tasks/compare-variant";
 import { rewriteSections } from "@/llm/tasks/rewrite-sections";
 import { verifyCards } from "@/llm/tasks/verify-cards";
 import {
@@ -83,6 +85,7 @@ describe("writeExercises", () => {
     practice: 0,
     difficulty: null,
     focus: null,
+    variantOf: null,
     avoid: [] as string[],
     replace: [] as RejectedExercise[],
   };
@@ -186,6 +189,18 @@ describe("writeExercises", () => {
     expect(issues).toEqual([expect.stringContaining("repeats")]);
   });
 
+  test("a variant keeps the kind of its exercise", () => {
+    const variant = (kind: "proof" | "formula") =>
+      writeExercises.check!(
+        output(core),
+        { ...input, quickChecks: 0, core: 1, variantOf: { kind, prompt: "old" } },
+      );
+    expect(variant("proof")).toEqual([]);
+    expect(variant("formula")).toEqual([
+      expect.stringContaining("must stay formula"),
+    ]);
+  });
+
   test("a replacement keeps its key and its card", () => {
     const old = { key: "q1", kind: valid.kind, prompt: "old", problem: "x" };
     const replace = (afterCard: number | null, ...exercises: Exercise[]) =>
@@ -197,6 +212,32 @@ describe("writeExercises", () => {
     expect(replace(0, valid)).toEqual([]);
     expect(replace(null, valid)).toHaveLength(1);
     expect(replace(0, { ...valid, key: "q2" })).toHaveLength(2);
+  });
+});
+
+describe("compareVariant", () => {
+  const match = {
+    sameIdea: true,
+    sameSteps: true,
+    sameLength: true,
+    newConcepts: [] as string[],
+    problem: null,
+  };
+
+  test("a match has no problem, and a mismatch must say why", () => {
+    expect(compareVariant.check!(match, {} as never)).toEqual([]);
+    expect(
+      compareVariant.check!({ ...match, sameSteps: false }, {} as never),
+    ).toEqual([expect.stringContaining("problem")]);
+    expect(
+      compareVariant.check!(
+        { ...match, sameSteps: false, problem: "adds a new norm" },
+        {} as never,
+      ),
+    ).toEqual([]);
+    expect(
+      compareVariant.check!({ ...match, problem: "too hard" }, {} as never),
+    ).toEqual([expect.stringContaining("null")]);
   });
 });
 
@@ -294,7 +335,7 @@ test("gradeAnswer must mark each rubric item exactly once", () => {
   expect(regrade("r1")).toHaveLength(1);
 });
 
-test("diagnoseGap names a concept only for a prerequisite gap", () => {
+describe("diagnoseGap", () => {
   const input = {
     concept,
     exercise: { key: "k", kind: "proof" as const, prompt: "p", options: null },
@@ -302,17 +343,129 @@ test("diagnoseGap names a concept only for a prerequisite gap", () => {
     attempts: [],
     note: null,
     existing: [field],
+    downstream: [{ id: "later-id", title: "Hilbert Space", aliases: [] }],
+    detours: [],
+    upstreamOnly: false,
   };
   const check = (
-    cause: "slip" | "prerequisite",
+    cause: "slip" | "current_concept" | "prerequisite",
     existingConceptId: string | null,
+    upstreamOnly = false,
   ) =>
     diagnoseGap.check!(
       { evidence: "e", gap: "g", cause, existingConceptId, newConcept: null },
+      { ...input, upstreamOnly },
+    );
+
+  test("names a concept only for a prerequisite gap", () => {
+    expect(check("prerequisite", "field-id")).toEqual([]);
+    expect(check("prerequisite", null)).toHaveLength(1);
+    expect(check("slip", null)).toEqual([]);
+    expect(check("slip", "field-id")).toHaveLength(1);
+  });
+
+  test("accepts nothing but a prerequisite when the gap must be upstream", () => {
+    expect(check("prerequisite", "field-id", true)).toEqual([]);
+    expect(check("current_concept", null, true)).toHaveLength(1);
+    expect(check("slip", null, true)).toHaveLength(1);
+  });
+
+  test("rejects a concept that builds on this one, by id and by name", () => {
+    expect(check("prerequisite", "later-id")).toHaveLength(1);
+    const newConcept = {
+      title: "hilbert space",
+      aliases: [],
+      summary: "s",
+      level: "grad" as const,
+      domain: "d",
+    };
+    const named = diagnoseGap.check!(
+      {
+        evidence: "e",
+        gap: "g",
+        cause: "prerequisite",
+        existingConceptId: null,
+        newConcept,
+      },
       input,
     );
-  expect(check("prerequisite", "field-id")).toEqual([]);
-  expect(check("prerequisite", null)).toHaveLength(1);
-  expect(check("slip", null)).toEqual([]);
-  expect(check("slip", "field-id")).toHaveLength(1);
+    expect(named).toEqual([expect.stringContaining("does not come before")]);
+  });
+});
+
+test("reteach limits the words", () => {
+  const input = {
+    concept,
+    gap: "g",
+    exercise: { key: "k", kind: "proof" as const, prompt: "p", options: null },
+    answers: [],
+    note: null,
+    earlier: [],
+  };
+  const check = (words: number) =>
+    reteach.check!({ title: "t", body: "w ".repeat(words) }, input);
+  expect(check(200)).toEqual([]);
+  expect(check(230)).toHaveLength(1);
+});
+
+test("a diagnosis, an explanation and detour cards show quoted Typst as code", () => {
+  const exercise = {
+    key: "k",
+    kind: "proof" as const,
+    prompt: "p",
+    options: null,
+  };
+  const quote = "You wrote $x in H$.";
+  const shown = "You wrote `$x in H$`.";
+  const diagnosis = diagnoseGap.tidy!(
+    {
+      evidence: quote,
+      cause: "slip",
+      gap: quote,
+      existingConceptId: null,
+      newConcept: null,
+    },
+    {
+      concept,
+      exercise,
+      solution: "s",
+      attempts: [{ answer: "Let $x in H$.", feedback: "f" }],
+      note: null,
+      existing: [],
+      downstream: [],
+      detours: [],
+      upstreamOnly: false,
+    },
+  );
+  expect(diagnosis).toMatchObject({ evidence: shown, gap: shown });
+
+  const answers = ["Let $x in H$."];
+  const explanation = reteach.tidy!(
+    { title: "t", body: quote },
+    { concept, gap: "g", exercise, answers, note: null, earlier: [] },
+  );
+  expect(explanation.body).toBe(shown);
+
+  const lesson = {
+    hook: quote,
+    cards: [{ title: "t", body: quote }],
+    recap: "$x \\in H$",
+    nextPreview: null,
+  };
+  const input = {
+    concept,
+    prerequisites: [],
+    objective: "o",
+    earlierObjectives: [],
+    nextObjective: null,
+    background: "",
+  };
+  const gap = { missing: "m", exercise: "e", answers, note: null };
+  expect(writeCards.tidy!(lesson, { ...input, gap })).toEqual({
+    hook: shown,
+    cards: [{ title: "t", body: shown }],
+    recap: "$x \\in H$",
+    nextPreview: null,
+  });
+  expect(writeCards.tidy!(lesson, { ...input, gap: null })).toBe(lesson);
 });

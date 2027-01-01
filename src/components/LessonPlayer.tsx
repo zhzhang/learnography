@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Fragment,
   type ReactNode,
   useRef,
   useState,
   useTransition,
 } from "react";
 import { ExerciseCard } from "@/components/ExerciseCard";
+import { LeaveSideQuest } from "@/components/LeaveSideQuest";
 import { RichText, RichTextBlock } from "@/components/RichText";
 import { StartLessonButton } from "@/components/StartLessonButton";
 import {
@@ -20,8 +22,9 @@ import {
 } from "@/components/ui";
 import { useLessonStatus } from "@/components/useLessonStatus";
 import type { ExerciseView } from "@/db/queries/exercises";
-import { type ExerciseProgress, NO_PROGRESS } from "@/domain/grading";
+import { type ExerciseProgress, newerProgress } from "@/domain/grading";
 import {
+  coreStep,
   type Correction,
   lastStep,
   moveStep,
@@ -34,24 +37,33 @@ import {
   retryLesson,
   saveProgress,
 } from "@/server/actions/lessons";
-import type { LessonView } from "@/server/lesson-view";
+import type { DetourView, LessonView } from "@/server/lesson-view";
 
 export function LessonPlayer({ view }: { view: LessonView }) {
-  const { concept, objective, cards, status, lessonId } = view;
+  const { concept, objective, cards, status, lessonId, detour } = view;
   useLessonStatus(lessonId, status);
 
   return (
     <>
       <header className="flex flex-col gap-1">
-        <Link
-          href={`/concepts/${concept.id}`}
-          className="self-start text-sm text-zinc-600 underline-offset-4 hover:underline dark:text-zinc-400"
-        >
-          {concept.title}
-        </Link>
+        {detour ? (
+          <Trail origins={detour.origins} concept={concept} />
+        ) : (
+          <Link
+            href={`/concepts/${concept.id}`}
+            className={`${HEADER_LINK} self-start`}
+          >
+            {concept.title}
+          </Link>
+        )}
         <h1 className="text-xl font-semibold tracking-tight">
           <RichText>{objective}</RichText>
         </h1>
+        {detour?.status === "active" ? (
+          <div className="mt-2">
+            <LeaveSideQuest detourId={detour.id} />
+          </div>
+        ) : null}
       </header>
       {cards ? (
         <Steps view={view} cards={cards} />
@@ -68,14 +80,49 @@ export function LessonPlayer({ view }: { view: LessonView }) {
   );
 }
 
+const HEADER_LINK =
+  "text-sm text-zinc-600 underline-offset-4 hover:underline dark:text-zinc-400";
+
+/** The concepts that wait for this side quest, outermost first. */
+function Trail({
+  origins,
+  concept,
+}: {
+  origins: DetourView["origins"];
+  concept: LessonView["concept"];
+}) {
+  return (
+    <nav
+      aria-label="Side quest"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-600 dark:text-zinc-400"
+    >
+      <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+        Side quest
+      </span>
+      {origins.map(({ title, href }) => (
+        <Fragment key={href}>
+          <Link href={href} className={HEADER_LINK}>
+            {title}
+          </Link>
+          <span aria-hidden>›</span>
+        </Fragment>
+      ))}
+      <Link href={`/concepts/${concept.id}`} className={HEADER_LINK}>
+        {concept.title}
+      </Link>
+    </nav>
+  );
+}
+
 function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
-  const { exercises, status, sessionId, lessonId } = view;
+  const { exercises, status, sessionId, lessonId, detour } = view;
   const cardCount = cards.cards.length;
   const last = lastStep(cardCount);
 
   const [step, setStep] = useState(Math.min(view.currentStep, last));
-  const [completed, setCompleted] = useState(view.completed);
-  /** Results of this visit. They are newer than the ones in the page data. */
+  const [finished, setFinished] = useState(false);
+  const completed = finished || view.completed;
+  /** Results of this visit. The page data can be older or newer. */
   const [results, setResults] = useState<Record<string, ExerciseProgress>>({});
   const [unsaved, setUnsaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,7 +145,7 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
   }
 
   const progressOf = (id: string) =>
-    results[id] ?? view.progress[id] ?? NO_PROGRESS;
+    newerProgress(view.progress[id], results[id]);
   const attempted = ({ id }: ExerciseView) => progressOf(id).attempts > 0;
   const quickChecks = exercises.filter(({ afterCard }) => afterCard !== null);
   const checkCards = quickChecks.map(({ afterCard }) => afterCard!);
@@ -140,7 +187,7 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
       try {
         const result = await completeLesson(sessionId);
         if (result.ok) {
-          setCompleted(true);
+          setFinished(true);
         } else {
           setError(result.error);
         }
@@ -236,10 +283,20 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
                 <RichText>{cards.nextPreview}</RichText>
               </div>
             ) : null}
-            {completed ? (
+            {completed && !detour ? (
               <Completed view={view} onRestart={() => goTo(0)} />
             ) : null}
           </>
+        ) : null}
+        {detour && (current.kind === "core" || current.kind === "recap") ? (
+          <SideQuestEnd
+            detour={detour}
+            onExercise={
+              current.kind === "recap"
+                ? () => goTo(coreStep(cardCount))
+                : undefined
+            }
+          />
         ) : null}
       </div>
 
@@ -276,13 +333,17 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
         {current.kind !== "recap" ? (
           <button
             type="button"
-            className={PRIMARY_BUTTON}
+            className={
+              detour && detour.status !== "active"
+                ? SECONDARY_BUTTON
+                : PRIMARY_BUTTON
+            }
             disabled={!canContinue}
             onClick={() => goTo(moveStep(step, 1, cardCount, checkCards))}
           >
             Continue
           </button>
-        ) : completed ? null : (
+        ) : completed || detour ? null : (
           <button
             type="button"
             className={PRIMARY_BUTTON}
@@ -390,6 +451,45 @@ function CorrectionNotice({
         Close
       </button>
     </div>
+  );
+}
+
+/** Shown when the side quest is over. On the recap, also when it is not. */
+function SideQuestEnd({
+  detour: { status, origins },
+  onExercise,
+}: {
+  detour: DetourView;
+  onExercise?: () => void;
+}) {
+  if (status === "active") {
+    return onExercise ? (
+      <section className="flex flex-col items-start gap-4 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800">
+        <p>Pass the exercise to finish this side quest.</p>
+        <button type="button" className={PRIMARY_BUTTON} onClick={onExercise}>
+          Go to the exercise
+        </button>
+      </section>
+    ) : null;
+  }
+  const { title, href } = origins[origins.length - 1];
+  return (
+    <section
+      aria-label="Side quest complete"
+      className="flex flex-col items-start gap-4 rounded-xl border border-emerald-500 bg-emerald-50 p-5 dark:border-emerald-700 dark:bg-emerald-950/40"
+    >
+      <h2 className="font-semibold">
+        {status === "passed" ? "Side quest complete" : "You left this side quest"}
+      </h2>
+      <p>
+        {status === "passed"
+          ? "You have what was missing. A new version of your exercise is next."
+          : "You said that you already know this."}
+      </p>
+      <Link href={href} className={PRIMARY_BUTTON}>
+        Back to {title}
+      </Link>
+    </section>
   );
 }
 

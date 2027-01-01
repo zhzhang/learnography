@@ -8,6 +8,7 @@ export function connect(url: string) {
 }
 
 export type Db = ReturnType<typeof connect>;
+export type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 // On globalThis, so that a dev-server reload does not leak connections.
 const store = globalThis as typeof globalThis & { learnographyDb?: Db };

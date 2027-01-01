@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   canOpenSolution,
   gradeByCode,
+  newerProgress,
+  NO_PROGRESS,
   type GradedItem,
   isBlankAnswer,
   parseNumber,
@@ -156,4 +158,14 @@ test("the solution opens after a pass or two serious misses", () => {
   expect(canOpenSolution([miss, blank, blank])).toBe(false);
   expect(canOpenSolution([miss, miss])).toBe(true);
   expect(canOpenSolution([{ score: 0.8, blank: false }])).toBe(true);
+});
+
+test("the newer progress wins, and the page wins a tie", () => {
+  const at = (revision: number) => ({ ...NO_PROGRESS, revision });
+  const [page, result] = [at(2), at(2)];
+  expect(newerProgress(page, result)).toBe(page);
+  expect(newerProgress(at(1), result)).toBe(result);
+  expect(newerProgress(page, at(1))).toBe(page);
+  expect(newerProgress(undefined, result)).toBe(result);
+  expect(newerProgress(undefined, undefined)).toBe(NO_PROGRESS);
 });

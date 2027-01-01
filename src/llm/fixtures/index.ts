@@ -13,6 +13,7 @@ import {
   solve,
 } from "./lessons";
 import resolveSeed from "./resolve-seed.json";
+import reteach from "./reteach.json";
 
 export class MissingFixtureError extends Error {
   constructor(task: TaskName, name: string, saved: string[]) {
@@ -39,6 +40,21 @@ function select(task: TaskName, cases: Case[], name: string): unknown {
     );
   }
   return match.output;
+}
+
+/**
+ * Picks a saved diagnosis by words in the latest answer and the note, so each
+ * outcome can be reached by hand. A real model reads the whole history.
+ */
+function diagnose(input: TaskInput<"diagnoseGap">): unknown {
+  const { concept, attempts, note, upstreamOnly } = input;
+  const text = `${attempts.at(-1)?.answer ?? ""}\n${note ?? ""}`;
+  const fitting = diagnoseGap.filter(
+    ({ when, output }) =>
+      new RegExp(when, "i").test(text) &&
+      (!upstreamOnly || output.cause === "prerequisite"),
+  );
+  return select("diagnoseGap", fitting, concept.title);
 }
 
 function orMissing(task: TaskName, name: string, output: unknown): unknown {
@@ -72,11 +88,20 @@ export const fixtures: {
     })),
   }),
   solveExercises: solve,
+  // Saved variants only change the objects. The live check judges a real one.
+  compareVariant: () => ({
+    sameIdea: true,
+    sameSteps: true,
+    sameLength: true,
+    newConcepts: [],
+    problem: null,
+  }),
   gradeAnswer: (input) =>
     orMissing("gradeAnswer", input.exercise.key, mark(input, false)),
   regradeAnswer: (input) =>
     orMissing("regradeAnswer", input.exercise.key, mark(input, true)),
-  diagnoseGap: () => diagnoseGap,
+  diagnoseGap: diagnose,
+  reteach: ({ concept }) => select("reteach", reteach, concept.title),
   checkTeacher: () => checkRole,
   checkGrader: () => checkRole,
   checkVerifier: () => checkRole,

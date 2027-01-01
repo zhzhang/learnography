@@ -14,6 +14,10 @@ type Solution = TaskOutput<"solveExercises">["solutions"][number];
 type Request = Omit<TaskInput<"writeExercises">, "cards" | "replace"> & {
   /** Null for exercises outside a lesson. */
   cards: StoredCards | null;
+  /** Exercises to write again. Empty on the first call. */
+  replace?: RejectedExercise[];
+  /** Write once. A variant that must be replaced sets this. */
+  once?: boolean;
 };
 
 export type VerifiedExercises = {
@@ -83,15 +87,16 @@ async function findMismatch(
  * calls, and false stops the work.
  */
 export async function writeVerifiedExercises(
-  { cards, ...request }: Request,
+  { cards, replace: again, once, ...request }: Request,
   run: Run,
   onProgress: () => Promise<boolean> = async () => true,
 ): Promise<VerifiedExercises | null> {
-  let replace: RejectedExercise[] = [];
+  let replace: RejectedExercise[] = again ?? [];
   const exercises: Exercise[] = [];
   const weak = new Map<string, Exercise>();
+  const rounds = once ? 1 : MAX_ROUNDS;
 
-  for (let round = 1; round <= MAX_ROUNDS; round += 1) {
+  for (let round = 1; round <= rounds; round += 1) {
     const { exercises: written } = await run("writeExercises", {
       ...request,
       cards: cards?.cards.map(({ title, body }) => ({ title, body })) ?? null,
@@ -125,7 +130,7 @@ export async function writeVerifiedExercises(
       const { key, kind, prompt, afterCard } = exercise;
       const mismatch = mismatches[i];
       const weakness = solutionOf(exercise).weakness;
-      if (mismatch === null && (weakness === null || round === MAX_ROUNDS)) {
+      if (mismatch === null && (weakness === null || round === rounds)) {
         exercises.push(exercise);
         continue;
       }
@@ -134,7 +139,7 @@ export async function writeVerifiedExercises(
       }
       const problem = mismatch ?? weakness!;
       const first = weak.get(key);
-      if (round === MAX_ROUNDS && first) {
+      if (round === rounds && first) {
         exercises.push(first);
       } else {
         console.warn(`The verifier rejected exercise "${key}": ${problem}`);

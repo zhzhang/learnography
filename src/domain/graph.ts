@@ -69,7 +69,7 @@ export function checkEdge(edge: Edge, edges: Edge[]): EdgeProblem | null {
 }
 
 /** Whether `conceptId` needs `targetId`, directly or through other concepts. */
-function dependsOn(conceptId: string, targetId: string, edges: Edge[]): boolean {
+export function dependsOn(conceptId: string, targetId: string, edges: Edge[]): boolean {
   const prerequisites = new Map<string, string[]>();
   for (const edge of edges) {
     const list = prerequisites.get(edge.conceptId);
@@ -92,6 +92,20 @@ function dependsOn(conceptId: string, targetId: string, edges: Edge[]): boolean 
     }
   }
   return false;
+}
+
+/** The concept itself and every concept that builds on it, at any distance. */
+export function downstreamOf(conceptId: string, edges: Edge[]): Set<string> {
+  const found = new Set([conceptId]);
+  // A set also visits the items that are added during the loop.
+  for (const id of found) {
+    for (const edge of edges) {
+      if (edge.prerequisiteId === id) {
+        found.add(edge.conceptId);
+      }
+    }
+  }
+  return found;
 }
 
 export type PrerequisiteProposal<New> = {

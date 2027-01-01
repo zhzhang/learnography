@@ -1,4 +1,10 @@
-import { type Db, getDb } from "../db/client";
+import { type Db, getDb, type Transaction } from "../db/client";
+import {
+  endDetoursOfPass,
+  getHistory,
+  listActiveDetours,
+  withLearnerLock,
+} from "../db/queries/detours";
 import {
   getAttempt,
   getLatestDifficulty,
@@ -20,6 +26,7 @@ import {
   isBlankAnswer,
   isCodeGraded,
   NO_PROGRESS,
+  PASS_SCORE,
   scoreItems,
   settleDispute,
   toGradedItems,
@@ -31,7 +38,7 @@ import {
 } from "../domain/practice";
 import { runTask } from "../llm/run";
 import type { TaskInput } from "../llm/tasks";
-import type { Overrides } from "./lessons";
+import { clock, type Overrides, readDay } from "./lessons";
 import { writeVerifiedExercises } from "./verified-exercises";
 
 /** A problem that the learner can fix. Its message is safe to show. */
@@ -41,7 +48,7 @@ export class InputError extends Error {
 
 const DEFAULT_DIFFICULTY = 3;
 
-async function requireExercise(db: Db, id: string): Promise<PrivateExercise> {
+export async function requireExercise(db: Db, id: string): Promise<PrivateExercise> {
   const exercise = await getPrivateExercise(db, id);
   if (!exercise) {
     throw new InputError("This exercise no longer exists.");
@@ -49,11 +56,12 @@ async function requireExercise(db: Db, id: string): Promise<PrivateExercise> {
   return exercise;
 }
 
-async function readProgress(
+export async function readProgress(
   db: Db,
   exerciseId: string,
+  now: Date,
 ): Promise<ExerciseProgress> {
-  const progress = await getProgress(db, LEARNER_ID, [exerciseId]);
+  const progress = await getProgress(db, LEARNER_ID, [exerciseId], now);
   return progress[exerciseId] ?? NO_PROGRESS;
 }
 
@@ -124,28 +132,86 @@ export async function gradeAnswer(
   };
 }
 
+type Submission = {
+  exerciseId: string;
+  answer: string;
+  hintsUsed: number;
+  /** The newest row that the learner saw. Without it, nothing is a repeat. */
+  seen?: string | null;
+};
+
+/**
+ * Whether the same answer was saved after the learner last saw the history. That
+ * is a double submit or a second tab, and it must not count as another miss.
+ */
+async function isRepeat(
+  db: Db | Transaction,
+  { exerciseId, answer, seen }: Submission,
+): Promise<boolean> {
+  if (seen === undefined) {
+    return false;
+  }
+  const history = await getHistory(db, LEARNER_ID, exerciseId);
+  const unseen = history.slice(history.findIndex(({ id }) => id === seen) + 1);
+  return unseen.some((row) => row.score !== null && row.answer === answer);
+}
+
+const waitsForDetour = async (db: Db | Transaction, exerciseId: string) =>
+  (await listActiveDetours(db, LEARNER_ID)).some(
+    (detour) => detour.exerciseId === exerciseId,
+  );
+
 /** Grades an answer and saves it. Nothing is saved when grading fails. */
 export async function submitAttempt(
-  input: { exerciseId: string; answer: string; hintsUsed: number },
-  { db = getDb(), run = runTask }: Overrides = {},
+  input: Submission,
+  { db = getDb(), run = runTask, now = clock }: Overrides = {},
 ): Promise<ExerciseProgress> {
   const exercise = await requireExercise(db, input.exerciseId);
+  const paused = new InputError(
+    "This exercise waits for your side quest. Reload the page to open it.",
+  );
+  if (await isRepeat(db, input)) {
+    return readProgress(db, exercise.id, now());
+  }
+  if (await waitsForDetour(db, exercise.id)) {
+    throw paused;
+  }
   const { score, feedback } = await gradeAnswer(exercise, input.answer, run);
-  await insertAttempt(db, {
-    learnerId: LEARNER_ID,
-    exerciseId: exercise.id,
-    answerSource: input.answer,
-    score,
-    feedback,
-    hintsUsed: Math.min(input.hintsUsed, exercise.hints.length),
+  const passed = score >= PASS_SCORE;
+  const ending = await readEnding(db, now());
+  await withLearnerLock(db, LEARNER_ID, async (tx) => {
+    if (await isRepeat(tx, input)) {
+      return;
+    }
+    // A pass is kept, because then the learner does not need the detour.
+    if (!passed && (await waitsForDetour(tx, exercise.id))) {
+      throw paused;
+    }
+    await insertAttempt(tx, {
+      learnerId: LEARNER_ID,
+      exerciseId: exercise.id,
+      answerSource: input.answer,
+      score,
+      feedback,
+      hintsUsed: Math.min(input.hintsUsed, exercise.hints.length),
+    });
+    if (passed) {
+      await endDetoursOfPass(tx, exercise, ending);
+    }
   });
-  return readProgress(db, exercise.id);
+  return readProgress(db, exercise.id, now());
 }
+
+const readEnding = async (db: Db, now: Date) => ({
+  learnerId: LEARNER_ID,
+  now,
+  localDate: await readDay(db, now),
+});
 
 /** Grades an attempt again with the verifier model. Each attempt allows one. */
 export async function disputeAttempt(
   input: { attemptId: string; objection: string | null },
-  { db = getDb(), run = runTask }: Overrides = {},
+  { db = getDb(), run = runTask, now = clock }: Overrides = {},
 ): Promise<ExerciseProgress> {
   const attempt = await getAttempt(db, LEARNER_ID, input.attemptId);
   if (!attempt?.feedback || attempt.score === null) {
@@ -171,13 +237,20 @@ export async function disputeAttempt(
     second.items,
     answerSource,
   );
-  await updateDisputedAttempt(db, attempt.id, scoreItems(items), {
-    feedback: changed ? second.feedback : first.feedback,
-    items,
-    blank: false,
-    dispute: { changed, originalScore: score, originalItems: first.items },
+  const settled = scoreItems(items);
+  const ending = await readEnding(db, now());
+  await withLearnerLock(db, LEARNER_ID, async (tx) => {
+    const saved = await updateDisputedAttempt(tx, attempt.id, settled, {
+      feedback: changed ? second.feedback : first.feedback,
+      items,
+      blank: false,
+      dispute: { changed, originalScore: score, originalItems: first.items },
+    });
+    if (saved && settled >= PASS_SCORE) {
+      await endDetoursOfPass(tx, exercise, ending);
+    }
   });
-  return readProgress(db, exercise.id);
+  return readProgress(db, exercise.id, now());
 }
 
 export async function openHint(
@@ -194,13 +267,16 @@ export async function openHint(
 /** The worked solution, after the learner passed or missed twice. */
 export async function openSolution(
   exerciseId: string,
-  { db = getDb() }: Overrides = {},
+  { db = getDb(), now = clock }: Overrides = {},
 ): Promise<string> {
-  if (!(await readProgress(db, exerciseId)).canOpenSolution) {
+  if (!(await readProgress(db, exerciseId, now())).canOpenSolution) {
     throw new InputError("The solution opens after you pass or try twice.");
   }
   return (await requireExercise(db, exerciseId)).answerKey.solution;
 }
+
+export const practiceObjective = (title: string) =>
+  `Use the definition and the main results of ${title}.`;
 
 /** Writes and verifies more exercises. Returns how many were added. */
 export async function addExercises(
@@ -222,13 +298,14 @@ export async function addExercises(
       concept: { title, summary, level },
       objective:
         plan.map(({ objective }) => objective).join("\n") ||
-        `Use the definition and the main results of ${title}.`,
+        practiceObjective(title),
       cards: null,
       quickChecks: 0,
       core: 0,
       practice: PRACTICE_COUNT,
       difficulty: targetDifficulty(latest ?? DEFAULT_DIFFICULTY, input.level),
       focus: input.focus,
+      variantOf: null,
       avoid,
     },
     run,

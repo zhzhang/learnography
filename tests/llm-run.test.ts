@@ -9,10 +9,12 @@ import {
 } from "bun:test";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LlmCallRecord } from "@/db/queries/llm-calls";
+import { quickCheckCount } from "@/domain/lesson";
 import { MissingFixtureError } from "@/llm/fixtures";
 import expandGraphCases from "@/llm/fixtures/expand-graph.json";
 import saved from "@/llm/fixtures/lessons.json";
 import resolveSeedCases from "@/llm/fixtures/resolve-seed.json";
+import reteachCases from "@/llm/fixtures/reteach.json";
 import {
   LlmOutputError,
   type LlmResponse,
@@ -34,6 +36,7 @@ afterEach(() => {
   }
 });
 
+type Saved = Exercise & { variant?: Exercise };
 type Reply = { text: string; finish?: "stop" | "length" | "error" } | Error;
 
 /** A model that gives each reply in turn, plus a record of what was logged. */
@@ -265,6 +268,7 @@ describe("runTask, fixture", () => {
     practice: 0,
     difficulty: null,
     focus: null,
+    variantOf: null,
     avoid: [],
     replace: [],
   };
@@ -334,15 +338,18 @@ describe("runTask, fixture", () => {
       attempts: [{ answer: "$ x $", feedback: grade.feedback }],
       note: null,
       existing: [],
+      downstream: [],
+      detours: [],
+      upstreamOnly: false,
     });
     expect(diagnosis.cause).toBe("prerequisite");
   });
 
   test.each(
     saved.flatMap(({ concepts, lessons, practice }) =>
-      [...lessons.flatMap(({ exercises }) => exercises), ...practice].map(
-        (exercise) => [concepts[0], exercise.prompt, exercise] as const,
-      ),
+      ([...lessons.flatMap(({ exercises }) => exercises), ...practice] as Saved[])
+        .flatMap((e) => (e.variant ? [e, e.variant] : [e]))
+        .map((exercise) => [concepts[0], exercise.prompt, exercise] as const),
     ),
   )("has a usable exercise: %s, %s", (_concept, _prompt, exercise) => {
     const issues = validateOutput(exercise, "", ["accepts", "onDispute"]);
@@ -368,7 +375,69 @@ describe("runTask, fixture", () => {
       objective: lesson.objective,
       cards: cards.cards,
       ...request,
+      quickChecks: quickCheckCount(cards.cards.length),
     });
+  });
+
+  const stuck = {
+    exercise: { key: "k", kind: "proof" as const, prompt: "p", options: null },
+    solution: "s",
+    note: null,
+    existing: [],
+    downstream: [],
+    detours: [],
+  };
+
+  test.each([
+    ["Hilbert Space", "$x in M$ is closed", false, "current_concept"],
+    ["Hilbert Space", "I do not know what closed means", false, "prerequisite"],
+    ["Hilbert Space", "$x in M$ is closed", true, "prerequisite"],
+    ["Closed Set", "it is closed", false, "current_concept"],
+    ["Closed Set", "$x$", false, "prerequisite"],
+    ["Limit of a Sequence", "$x$", false, "current_concept"],
+    ["Limit of a Sequence", "$x$", true, "prerequisite"],
+    ["Absolute Value", "The distance is 5, so $x = 8$ or $x = -3$", false, "slip"],
+    ["Absolute Value", "$x = 8$", false, "current_concept"],
+    ["Absolute Value", "negative numbers?", false, "prerequisite"],
+  ] as const)(
+    "has a usable diagnosis on %s for %j, upstream only: %p",
+    async (title, answer, upstreamOnly, cause) => {
+      const diagnosis = await runTask("diagnoseGap", {
+        ...stuck,
+        concept: { ...concept, title },
+        attempts: [{ answer, feedback: "f" }],
+        upstreamOnly,
+      });
+      expect(diagnosis.cause).toBe(cause);
+    },
+  );
+
+  test.each(reteachCases.flatMap((item) => item.for))(
+    "has a usable explanation of %s",
+    async (title) => {
+      await runTask("reteach", {
+        concept: { ...concept, title },
+        gap: "g",
+        exercise: stuck.exercise,
+        answers: [],
+        note: null,
+        earlier: [],
+      });
+    },
+  );
+
+  test("reteach refuses input that contains the solution", async () => {
+    const input = {
+      concept,
+      gap: "g",
+      exercise: stuck.exercise,
+      answers: [],
+      note: null,
+      earlier: [],
+      solution: "s",
+    };
+    const error = await runTask("reteach", input).catch((e) => e);
+    expect(error.message).toContain("solution");
   });
 
   test.each(resolveSeedCases.flatMap((item) => item.for))(

@@ -395,7 +395,69 @@
                 "unmet": "The answer has a limit in $H$ but never shows that it lies in $M$.",
                 "advice": "Your sequence has a limit in $H$. The definition asks for a limit in $M$. What is still missing?"
               }
-            ]
+            ],
+            "variant": {
+              "key": "core",
+              "kind": "proof",
+              "prompt": "Let $H$ be a Hilbert space and let $y \\in H$. Let $M = \\{x \\in H : \\langle x, y \\rangle = 0\\}$, with the inner product of $H$. You may use that $M$ is a linear subspace and that the map $x \\mapsto \\langle x, y \\rangle$ is continuous. Prove that $M$ is a Hilbert space.",
+              "options": null,
+              "afterCard": null,
+              "difficulty": 3,
+              "hints": [
+                "Which two things does the definition of a Hilbert space ask for?",
+                "Take a Cauchy sequence in $M$. Which space already gives you a limit?",
+                "You have a limit in $H$. What does the continuous map say about it?"
+              ],
+              "answerKey": {
+                "solution": "The three conditions on an inner product hold for all vectors of $H$, so they hold on the subspace $M$, and $M$ is an inner product space. Let $(x_n)$ be a Cauchy sequence in $M$. It is also a Cauchy sequence in $H$, which is complete, so there is an $x \\in H$ with $x_n \\to x$. Since $x \\mapsto \\langle x, y \\rangle$ is continuous, $\\langle x, y \\rangle = \\lim_n \\langle x_n, y \\rangle = 0$. So $x \\in M$, and $M$ is a Hilbert space.",
+                "correctOption": null,
+                "numericValue": null,
+                "tolerance": null
+              },
+              "rubric": [
+                {
+                  "id": "r1",
+                  "criterion": "States that $M$ with the restricted inner product is an inner product space.",
+                  "points": 1
+                },
+                {
+                  "id": "r2",
+                  "criterion": "Takes an arbitrary Cauchy sequence in $M$ and uses the completeness of $H$ to get a limit in $H$.",
+                  "points": 2
+                },
+                {
+                  "id": "r3",
+                  "criterion": "Shows that the limit lies in $M$, for example because $x \\mapsto \\langle x, y \\rangle$ is continuous.",
+                  "points": 2
+                }
+              ],
+              "grading": [
+                {
+                  "rubricId": "r1",
+                  "accepts": "inner product",
+                  "onDispute": "",
+                  "met": "The answer says that the inner product restricts to $M$.",
+                  "unmet": "The answer never says that $M$ is an inner product space.",
+                  "advice": "A Hilbert space needs two things. What about the inner product on $M$?"
+                },
+                {
+                  "rubricId": "r2",
+                  "accepts": "(?=[\\s\\S]*Cauchy)(?=[\\s\\S]*complete)",
+                  "onDispute": "",
+                  "met": "The answer gets a limit from the completeness of $H$.",
+                  "unmet": "The answer does not get a limit from the completeness of $H$.",
+                  "advice": "Start with an arbitrary Cauchy sequence in $M$. Where does its limit come from?"
+                },
+                {
+                  "rubricId": "r3",
+                  "accepts": "continuous|closed",
+                  "onDispute": "",
+                  "met": "The answer puts the limit in $M$.",
+                  "unmet": "The answer has a limit in $H$ but never shows that it lies in $M$.",
+                  "advice": "Your sequence has a limit in $H$. Which condition decides whether it lies in $M$?"
+                }
+              ]
+            }
           }
         ]
       },
@@ -639,5 +701,397 @@
         ]
       }
     ]
+  },
+  {
+    "concepts": [
+      "Closed Set"
+    ],
+    "lessons": [
+      {
+        "objective": "Use that a set is closed to show that it contains the limit of a sequence.",
+        "cards": {
+          "hook": "Many proofs build a sequence, find its limit, and then need that limit to be in the right set. Nothing guarantees this in general. \"Closed\" is the exact condition that does.",
+          "cards": [
+            {
+              "title": "The definition",
+              "body": "Let $X$ be a metric space with distance $d$. A sequence $(x_n)$ in $X$ **converges** to $x \\in X$, written $x_n \\to x$, if the distances $d(x_n, x)$ tend to $0$.\n\nA subset $A \\subseteq X$ is **closed** if it contains the limits of its sequences:\n\n> if every $x_n$ lies in $A$, and $x_n \\to x$ for some $x \\in X$, then $x \\in A$.\n\n*Intuition:* you cannot leave a closed set by going to a limit."
+            },
+            {
+              "title": "An example and a non-example",
+              "body": "**Example.** $[0, 1]$ is closed in $\\mathbb{R}$. Let $0 \\le x_n \\le 1$ and $x_n \\to x$. If $x > 1$, then $|x_n - x| < x - 1$ for some $n$, which gives $x_n > 1$, a contradiction. In the same way, $x < 0$ is impossible. So $x \\in [0, 1]$.\n\n**Non-example.** $(0, 1]$ is not closed in $\\mathbb{R}$. All points $x_n = \\frac{1}{n}$ lie in it, and $x_n \\to 0$, but $0 \\notin (0, 1]$. One such sequence is enough."
+            },
+            {
+              "title": "How to use it in a proof",
+              "body": "When you know that $A$ is closed, a proof that a limit lies in $A$ has three steps:\n\n1. Name a sequence $(x_n)$ and check that every $x_n$ lies in $A$.\n2. Say why it converges to some $x \\in X$.\n3. Conclude $x \\in A$, *because $A$ is closed*.\n\n**When it fails.** Closedness does not give you step 2. The set $[0, \\infty)$ is closed in $\\mathbb{R}$, and $x_n = n$ lies in it, but this sequence has no limit at all."
+            }
+          ],
+          "recap": "$A$ is closed when $x_n \\in A$ and $x_n \\to x \\in X$ always give $x \\in A$. It puts a limit that exists into the set. It does not make the limit exist.",
+          "nextPreview": null
+        },
+        "exercises": [
+          {
+            "key": "quick-1",
+            "kind": "multiple_choice",
+            "prompt": "Which of these subsets of $\\mathbb{R}$ is closed?",
+            "options": [
+              "$(0, 1)$",
+              "$[2, \\infty)$",
+              "$\\{\\frac{1}{n} : n = 1, 2, 3, \\dots\\}$"
+            ],
+            "afterCard": 1,
+            "difficulty": 1,
+            "hints": [
+              "For each set, look for a sequence inside it whose limit is outside."
+            ],
+            "answerKey": {
+              "solution": "If $x_n \\ge 2$ and $x_n \\to x$, then $x \\ge 2$, so $[2, \\infty)$ is closed. In the other two sets, a sequence tends to $0$, which is not in the set.",
+              "correctOption": 1,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-2",
+            "kind": "multiple_choice",
+            "prompt": "$A$ is a closed subset of a metric space $X$, and $(x_n)$ is a sequence in $A$. What follows?",
+            "options": [
+              "$(x_n)$ converges to a point of $A$.",
+              "If $(x_n)$ converges to a point of $X$, that point lies in $A$.",
+              "$(x_n)$ is bounded."
+            ],
+            "afterCard": 2,
+            "difficulty": 2,
+            "hints": [
+              "Does closedness say that a limit exists?"
+            ],
+            "answerKey": {
+              "solution": "This is the definition. The other two statements fail for $x_n = n$ in the closed set $[0, \\infty)$.",
+              "correctOption": 1,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": []
+          },
+          {
+            "key": "core",
+            "kind": "proof",
+            "prompt": "Let $A$ and $B$ be closed subsets of a metric space $X$. Prove that $A \\cap B$ is closed.",
+            "options": null,
+            "afterCard": null,
+            "difficulty": 2,
+            "hints": [
+              "Start with a sequence in $A \\cap B$ that converges to a point $x \\in X$.",
+              "Every term lies in $A$. What does that say about $x$?"
+            ],
+            "answerKey": {
+              "solution": "Let $(x_n)$ be a sequence in $A \\cap B$ with $x_n \\to x \\in X$. Every $x_n$ lies in $A$, and $A$ is closed, so $x \\in A$. Every $x_n$ lies in $B$, and $B$ is closed, so $x \\in B$. So $x \\in A \\cap B$, and $A \\cap B$ is closed.",
+              "correctOption": null,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": [
+              {
+                "id": "r1",
+                "criterion": "Starts from an arbitrary sequence in $A \\cap B$ that converges to a point of $X$.",
+                "points": 1
+              },
+              {
+                "id": "r2",
+                "criterion": "Uses that $A$ and $B$ are closed to put the limit in each of them.",
+                "points": 2
+              },
+              {
+                "id": "r3",
+                "criterion": "Concludes that the limit lies in $A \\cap B$.",
+                "points": 1
+              }
+            ],
+            "grading": [
+              {
+                "rubricId": "r1",
+                "accepts": "sequence",
+                "onDispute": "",
+                "met": "The answer starts from a convergent sequence in the intersection.",
+                "unmet": "The answer does not start from a sequence in $A \\cap B$.",
+                "advice": "What does the definition of closed ask you to start with?"
+              },
+              {
+                "rubricId": "r2",
+                "accepts": "closed",
+                "onDispute": "",
+                "met": "The answer uses that both sets are closed.",
+                "unmet": "The answer does not use that $A$ and $B$ are closed.",
+                "advice": "You know one thing about $A$ and $B$. Use it on your sequence."
+              },
+              {
+                "rubricId": "r3",
+                "accepts": "both|inter|sect|cap",
+                "onDispute": "",
+                "met": "The answer puts the limit in both sets at once.",
+                "unmet": "The conclusion for $A \\cap B$ is missing.",
+                "advice": "Say where the limit lies in the end."
+              }
+            ],
+            "variant": {
+              "key": "core",
+              "kind": "proof",
+              "prompt": "Let $A_1, A_2, A_3, \\dots$ be closed subsets of a metric space $X$. Let $C$ be the set of all points of $X$ that lie in every $A_k$. Prove that $C$ is closed.",
+              "options": null,
+              "afterCard": null,
+              "difficulty": 2,
+              "hints": [
+                "Start with a sequence in $C$ that converges to a point $x \\in X$.",
+                "Fix one $k$. What do you know about the terms and $A_k$?"
+              ],
+              "answerKey": {
+                "solution": "Let $(x_n)$ be a sequence in $C$ with $x_n \\to x \\in X$. Fix any $k$. Every $x_n$ lies in $A_k$, and $A_k$ is closed, so $x \\in A_k$. This holds for every $k$, so $x \\in C$, and $C$ is closed.",
+                "correctOption": null,
+                "numericValue": null,
+                "tolerance": null
+              },
+              "rubric": [
+                {
+                  "id": "r1",
+                  "criterion": "Starts from an arbitrary sequence in $C$ that converges to a point of $X$.",
+                  "points": 1
+                },
+                {
+                  "id": "r2",
+                  "criterion": "Uses that each $A_k$ is closed to put the limit in it.",
+                  "points": 2
+                },
+                {
+                  "id": "r3",
+                  "criterion": "Concludes that the limit lies in every $A_k$, so in $C$.",
+                  "points": 1
+                }
+              ],
+              "grading": [
+                {
+                  "rubricId": "r1",
+                  "accepts": "sequence",
+                  "onDispute": "",
+                  "met": "The answer starts from a convergent sequence in $C$.",
+                  "unmet": "The answer does not start from a sequence in $C$.",
+                  "advice": "What does the definition of closed ask you to start with?"
+                },
+                {
+                  "rubricId": "r2",
+                  "accepts": "closed",
+                  "onDispute": "",
+                  "met": "The answer uses that each $A_k$ is closed.",
+                  "unmet": "The answer does not use that the sets $A_k$ are closed.",
+                  "advice": "You know one thing about each $A_k$. Use it on your sequence."
+                },
+                {
+                  "rubricId": "r3",
+                  "accepts": "every|each|all",
+                  "onDispute": "",
+                  "met": "The answer covers every $k$.",
+                  "unmet": "The answer does not say that this works for every $k$.",
+                  "advice": "One $k$ is not enough. What about the others?"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "practice": []
+  },
+  {
+    "concepts": [
+      "Limit of a Sequence"
+    ],
+    "lessons": [
+      {
+        "objective": "State what it means for a sequence to converge, and prove a limit from the definition.",
+        "cards": {
+          "hook": "\"The terms get closer and closer\" sounds like a definition, but it cannot settle a proof. The precise version turns a limit into a game that you can win: someone names a distance, and you answer with an index.",
+          "cards": [
+            {
+              "title": "The definition",
+              "body": "Let $(x_n)$ be a sequence of real numbers and $L$ a real number. The sequence **converges to $L$**, written $x_n \\to L$, if\n\n> for every $\\varepsilon > 0$ there is an index $N$ such that $|x_n - L| < \\varepsilon$ for all $n \\ge N$.\n\nHere $|x_n - L|$ is the distance between $x_n$ and $L$. *Intuition:* $\\varepsilon$ is a demand, and $N$ is your answer to it. A smaller demand may need a larger $N$."
+            },
+            {
+              "title": "A limit from the definition",
+              "body": "**Claim.** $\\frac{1}{n} \\to 0$.\n\n**Proof.** Let $\\varepsilon > 0$. Choose a whole number $N > \\frac{1}{\\varepsilon}$. For all $n \\ge N$,\n\n$$\\left|\\tfrac{1}{n} - 0\\right| = \\tfrac{1}{n} \\le \\tfrac{1}{N} < \\varepsilon.$$\n\nThe order matters: $\\varepsilon$ comes first, and $N$ may depend on it."
+            },
+            {
+              "title": "A sequence without a limit",
+              "body": "**Non-example.** $x_n = (-1)^n$ does not converge.\n\n**Proof.** Suppose $x_n \\to L$. Take $\\varepsilon = 1$. From some $N$ on, $|x_n - L| < 1$. Two terms in a row are $1$ and $-1$, so\n\n$$2 = |1 - (-1)| \\le |1 - L| + |L - (-1)| < 1 + 1 = 2,$$\n\na contradiction.\n\nIt is not enough that the terms come close to $L$ again and again. They must *stay* close from some index on."
+            }
+          ],
+          "recap": "$x_n \\to L$ means: for every $\\varepsilon > 0$ there is an $N$ with $|x_n - L| < \\varepsilon$ for all $n \\ge N$. To prove a limit, start with $\\varepsilon$, name $N$, and check the inequality.",
+          "nextPreview": null
+        },
+        "exercises": [
+          {
+            "key": "quick-1",
+            "kind": "numeric",
+            "prompt": "Take $x_n = \\frac{1}{n}$, $L = 0$ and $\\varepsilon = 0.1$. What is the smallest $N$ with $|x_n - L| < \\varepsilon$ for all $n \\ge N$?",
+            "options": null,
+            "afterCard": 1,
+            "difficulty": 2,
+            "hints": [
+              "The inequality is strict."
+            ],
+            "answerKey": {
+              "solution": "$\\frac{1}{n} < 0.1$ holds exactly for $n > 10$, so the smallest $N$ is $11$.",
+              "correctOption": null,
+              "numericValue": 11,
+              "tolerance": 0
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-2",
+            "kind": "multiple_choice",
+            "prompt": "Infinitely many terms of $(x_n)$ are within $0.001$ of $5$. What follows?",
+            "options": [
+              "$x_n \\to 5$",
+              "$x_n \\to L$ for some $L$ near $5$",
+              "Neither of these"
+            ],
+            "afterCard": 2,
+            "difficulty": 2,
+            "hints": [
+              "Think of a sequence that jumps between two values."
+            ],
+            "answerKey": {
+              "solution": "The sequence $5, 0, 5, 0, \\dots$ has infinitely many terms equal to $5$ and does not converge.",
+              "correctOption": 2,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": []
+          },
+          {
+            "key": "core",
+            "kind": "proof",
+            "prompt": "Prove from the definition that $\\frac{2}{n} \\to 0$. Say how you choose $N$.",
+            "options": null,
+            "afterCard": null,
+            "difficulty": 2,
+            "hints": [
+              "Which number does the definition give you first?",
+              "For which $n$ is $\\frac{2}{n} < \\varepsilon$?"
+            ],
+            "answerKey": {
+              "solution": "Let $\\varepsilon > 0$. Choose a whole number $N > \\frac{2}{\\varepsilon}$. For all $n \\ge N$ we have $|\\frac{2}{n} - 0| = \\frac{2}{n} \\le \\frac{2}{N} < \\varepsilon$. So $\\frac{2}{n} \\to 0$.",
+              "correctOption": null,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": [
+              {
+                "id": "r1",
+                "criterion": "Starts with an arbitrary $\\varepsilon > 0$.",
+                "points": 1
+              },
+              {
+                "id": "r2",
+                "criterion": "Chooses an $N$ with $N > \\frac{2}{\\varepsilon}$.",
+                "points": 2
+              },
+              {
+                "id": "r3",
+                "criterion": "Checks that $\\frac{2}{n} < \\varepsilon$ for all $n \\ge N$.",
+                "points": 1
+              }
+            ],
+            "grading": [
+              {
+                "rubricId": "r1",
+                "accepts": "epsilon|\\u03b5",
+                "onDispute": "",
+                "met": "The answer starts with an arbitrary $\\varepsilon$.",
+                "unmet": "The answer does not start with an $\\varepsilon$.",
+                "advice": "The definition starts with \"for every\". For every what?"
+              },
+              {
+                "rubricId": "r2",
+                "accepts": "choose|N\\s*(>|=)",
+                "onDispute": "",
+                "met": "The answer names an $N$.",
+                "unmet": "The answer does not say how to choose $N$.",
+                "advice": "Someone demands $\\varepsilon$. Which $N$ do you answer with?"
+              },
+              {
+                "rubricId": "r3",
+                "accepts": "all\\b|n\\s*>=\\s*N|every",
+                "onDispute": "",
+                "met": "The answer checks the inequality from $N$ on.",
+                "unmet": "The answer does not check the inequality for all $n \\ge N$.",
+                "advice": "You have an $N$. Show that it works."
+              }
+            ],
+            "variant": {
+              "key": "core",
+              "kind": "proof",
+              "prompt": "Prove from the definition that $\\frac{n + 3}{n} \\to 1$. Say how you choose $N$.",
+              "options": null,
+              "afterCard": null,
+              "difficulty": 2,
+              "hints": [
+                "Simplify $\\left|\\frac{n + 3}{n} - 1\\right|$ first.",
+                "For which $n$ is the result less than $\\varepsilon$?"
+              ],
+              "answerKey": {
+                "solution": "Let $\\varepsilon > 0$. We have $|\\frac{n + 3}{n} - 1| = \\frac{3}{n}$. Choose a whole number $N > \\frac{3}{\\varepsilon}$. For all $n \\ge N$ we have $\\frac{3}{n} \\le \\frac{3}{N} < \\varepsilon$. So $\\frac{n + 3}{n} \\to 1$.",
+                "correctOption": null,
+                "numericValue": null,
+                "tolerance": null
+              },
+              "rubric": [
+                {
+                  "id": "r1",
+                  "criterion": "Starts with an arbitrary $\\varepsilon > 0$.",
+                  "points": 1
+                },
+                {
+                  "id": "r2",
+                  "criterion": "Chooses an $N$ with $N > \\frac{3}{\\varepsilon}$.",
+                  "points": 2
+                },
+                {
+                  "id": "r3",
+                  "criterion": "Checks the inequality for all $n \\ge N$.",
+                  "points": 1
+                }
+              ],
+              "grading": [
+                {
+                  "rubricId": "r1",
+                  "accepts": "epsilon|\\u03b5",
+                  "onDispute": "",
+                  "met": "The answer starts with an arbitrary $\\varepsilon$.",
+                  "unmet": "The answer does not start with an $\\varepsilon$.",
+                  "advice": "The definition starts with \"for every\". For every what?"
+                },
+                {
+                  "rubricId": "r2",
+                  "accepts": "choose|N\\s*(>|=)",
+                  "onDispute": "",
+                  "met": "The answer names an $N$.",
+                  "unmet": "The answer does not say how to choose $N$.",
+                  "advice": "Someone demands $\\varepsilon$. Which $N$ do you answer with?"
+                },
+                {
+                  "rubricId": "r3",
+                  "accepts": "all\\b|n\\s*>=\\s*N|every",
+                  "onDispute": "",
+                  "met": "The answer checks the inequality from $N$ on.",
+                  "unmet": "The answer does not check the inequality for all $n \\ge N$.",
+                  "advice": "You have an $N$. Show that it works."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "practice": []
   }
 ]

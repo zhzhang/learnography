@@ -1,10 +1,12 @@
 import type { z } from "zod";
 import { checkRole } from "./check-role";
+import { compareVariant } from "./compare-variant";
 import { diagnoseGap } from "./diagnose-gap";
 import { expandGraph } from "./expand-graph";
 import { gradeAnswer, regradeAnswer } from "./grade-answer";
 import { planLessons } from "./plan-lessons";
 import { resolveSeed } from "./resolve-seed";
+import { reteach } from "./reteach";
 import { rewriteSections } from "./rewrite-sections";
 import { solveExercises } from "./solve-exercises";
 import { verifyCards } from "./verify-cards";
@@ -20,9 +22,11 @@ export const tasks = {
   verifyCards,
   rewriteSections,
   solveExercises,
+  compareVariant,
   gradeAnswer,
   regradeAnswer,
   diagnoseGap,
+  reteach,
   checkTeacher: checkRole("teacher"),
   checkGrader: checkRole("grader"),
   checkVerifier: checkRole("verifier"),

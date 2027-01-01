@@ -15,6 +15,13 @@
       "when": 1798779189705,
       "tag": "20270101045309_seed_learner",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798782505883,
+      "tag": "20270101054825_detour_variants",
+      "breakpoints": true
     }
   ]
 }

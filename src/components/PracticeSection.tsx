@@ -5,7 +5,7 @@ import { ExerciseCard } from "@/components/ExerciseCard";
 import { RichText } from "@/components/RichText";
 import { ERROR_BOX, MUTED, SECONDARY_BUTTON, TEXT_FIELD } from "@/components/ui";
 import type { ExerciseView } from "@/db/queries/exercises";
-import { type ExerciseProgress, NO_PROGRESS } from "@/domain/grading";
+import { type ExerciseProgress, newerProgress } from "@/domain/grading";
 import { PRACTICE_LEVELS, type PracticeLevel } from "@/domain/practice";
 import {
   type AddExercisesState,
@@ -39,9 +39,10 @@ export function PracticeSection({
             <PracticeItem
               key={exercise.id}
               exercise={exercise}
-              progress={
-                results[exercise.id] ?? progress[exercise.id] ?? NO_PROGRESS
-              }
+              progress={newerProgress(
+                progress[exercise.id],
+                results[exercise.id],
+              )}
               onProgress={(next) =>
                 setResults((all) => ({ ...all, [exercise.id]: next }))
               }
@@ -62,7 +63,13 @@ function PracticeItem({
   progress: ExerciseProgress;
   onProgress: (progress: ExerciseProgress) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  // A side quest leads back here, so its exercise must be easy to find.
+  const [open, setOpen] = useState(
+    () =>
+      progress.help?.kind === "detour" ||
+      progress.help?.kind === "variant" ||
+      (exercise.variantOfId !== null && progress.seen === null),
+  );
   const state = progress.passed
     ? "Passed"
     : progress.attempts > 0
