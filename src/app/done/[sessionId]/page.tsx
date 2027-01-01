@@ -8,6 +8,10 @@ import { Rewards } from "@/components/Rewards";
 import { RichText } from "@/components/RichText";
 import { StartLessonButton } from "@/components/StartLessonButton";
 import { MUTED, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui";
+import { getDb } from "@/db/client";
+import { getLessonSession } from "@/db/queries/lessons";
+import { getReviewSession } from "@/db/queries/motivation";
+import { LEARNER_ID } from "@/domain/constants";
 import { loadFinishedSession } from "@/server/session-summary";
 
 export const metadata: Metadata = { title: "Session complete" };
@@ -26,10 +30,20 @@ export default function Page({ params }: Props) {
 
 async function Finished({ params }: Pick<Props, "params">) {
   const { sessionId } = await params;
-  const session = z.uuid().safeParse(sessionId).success
-    ? await loadFinishedSession(sessionId)
-    : null;
+  const valid = z.uuid().safeParse(sessionId).success;
+  const session = valid ? await loadFinishedSession(sessionId) : null;
   if (!session) {
+    if (valid) {
+      const db = getDb();
+      const lesson = await getLessonSession(db, LEARNER_ID, sessionId);
+      if (lesson && lesson.completedAt === null) {
+        redirect(`/learn/${sessionId}`);
+      }
+      const review = await getReviewSession(db, LEARNER_ID, sessionId);
+      if (review && review.completedAt === null) {
+        redirect(`/review/${sessionId}`);
+      }
+    }
     notFound();
   }
   const { lesson, summary } = session;
