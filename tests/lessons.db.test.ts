@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { listAddedExercises } from "@/db/queries/exercises";
 import { insertSeedTarget } from "@/db/queries/graph";
+import { getMastery } from "@/db/queries/motivation";
 import {
   claimLesson,
   finishLesson,
@@ -56,6 +57,8 @@ import { server, useTestDb } from "./test-db";
 
 const T0 = new Date("2026-12-31T20:00:00Z");
 const later = (ms: number) => new Date(T0.getTime() + ms);
+const CORE_ANSWER =
+  "x = 8 or x = -2. Exactly two points have distance 5 from 3, so there is no other solution.";
 
 /** `runTask` in fixture mode that counts its calls and can fail one task. */
 function counted(failing?: TaskName) {
@@ -103,8 +106,12 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
     return { conceptId, sessionId, view, core };
   }
 
-  const submit = (exerciseId: string, answer: string, run = runTask) =>
-    submitAttempt({ exerciseId, answer, hintsUsed: 0 }, { db, run });
+  const submit = (
+    exerciseId: string,
+    answer: string,
+    run = runTask,
+    revises: string | null = null,
+  ) => submitAttempt({ exerciseId, answer, hintsUsed: 0, revises }, { db, run });
   const lessonOf = async (sessionId: string) =>
     (await getLessonSession(db, LEARNER_ID, sessionId))!;
 
@@ -513,6 +520,105 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
       await submit(core.id, "$x$");
       await submit(core.id, "$y$");
       expect(await openSolution(core.id, { db })).toContain("closed");
+    });
+
+    test("a reopened answer is graded again and replaces the result", async () => {
+      const { core } = await openLesson();
+      const first = await submit(core.id, PROOF_CASES[1].answer);
+      expect(first.latest).toMatchObject({ score: 0.6, passed: false });
+      const edited = await submit(
+        core.id,
+        PROOF_CASES[0].answer,
+        runTask,
+        first.latest!.id,
+      );
+      expect(edited.latest).toMatchObject({
+        score: 1,
+        passed: true,
+        answer: PROOF_CASES[0].answer,
+      });
+      expect(edited.attempts).toBe(2);
+      expect(edited.passed).toBe(true);
+      const rows = await db.select().from(attempts);
+      expect(rows).toHaveLength(2);
+      expect(rows[0].answerSource).toBe(PROOF_CASES[1].answer);
+      expect(rows[1].feedback?.revises).toBe(first.latest!.id);
+    });
+
+    test("reopening a miss does not count as a second failed attempt", async () => {
+      const { core } = await openLesson();
+      const first = await submit(core.id, "$x$");
+      const again = await submit(core.id, "$y$", runTask, first.latest!.id);
+      expect(again.help).toBeNull();
+      expect(again.attempts).toBe(2);
+      const retry = await submit(core.id, "$z$");
+      expect(retry.help).toEqual({ kind: "needed" });
+    });
+
+    test("a stale reopen is rejected, and multiple choice cannot reopen", async () => {
+      const { view, core } = await openLesson("Absolute Value", "middle");
+      const first = await submit(core.id, "A negative number.");
+      await expect(
+        submit(core.id, "Still wrong.", runTask, crypto.randomUUID()),
+      ).rejects.toThrow("can no longer be edited");
+      const choice = view.exercises.find(
+        ({ kind }) => kind === "multiple_choice",
+      )!;
+      const picked = await submit(choice.id, "0");
+      await expect(
+        submit(choice.id, "1", runTask, picked.latest!.id),
+      ).rejects.toThrow("cannot be reopened");
+      expect(first.latest?.id).toBeString();
+    });
+
+    test("a finished lesson can still reopen an answer", async () => {
+      const { sessionId, view, core } = await openLesson();
+      for (const exercise of view.exercises) {
+        await submit(
+          exercise.id,
+          exercise.afterCard === null ? "$x$" : exercise.kind === "numeric" ? "0" : "0",
+        );
+      }
+      const session = await lessonOf(sessionId);
+      expect(await finishSession(session, true, { db })).toBe(true);
+      const before = (await loadLessonView(sessionId, { db }))!.progress[core.id];
+      const edited = await submit(
+        core.id,
+        PROOF_CASES[0].answer,
+        runTask,
+        before.latest!.id,
+      );
+      expect(edited.latest?.passed).toBe(true);
+      expect((await loadLessonView(sessionId, { db }))?.completed).toBe(true);
+    });
+
+    test("a later edit of a pass does not move the exercise into the last three", async () => {
+      const { conceptId, core } = await openLesson("Absolute Value", "middle");
+      const passedCore = await submit(core.id, CORE_ANSWER);
+      expect(passedCore.passed).toBe(true);
+      await addExercises({ conceptId, level: "similar", focus: null }, { db });
+      const added = await listAddedExercises(db, conceptId);
+      expect(added).toHaveLength(3);
+      for (const exercise of added) {
+        await submit(
+          exercise.id,
+          exercise.kind === "numeric"
+            ? "0"
+            : exercise.kind === "multiple_choice"
+              ? "0"
+              : "$x$",
+        );
+      }
+      const before = await getMastery(db, LEARNER_ID, conceptId);
+      await submit(
+        core.id,
+        `${CORE_ANSWER} Again.`,
+        runTask,
+        passedCore.latest!.id,
+      );
+      const after = await getMastery(db, LEARNER_ID, conceptId);
+      expect(after.average).toBe(before.average);
+      expect(after.exercises).toBe(before.exercises);
     });
   });
 

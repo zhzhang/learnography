@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   canOpenSolution,
+  canReopen,
   gradeByCode,
   newerProgress,
   NO_PROGRESS,
@@ -148,6 +149,14 @@ describe("settleDispute", () => {
   test("is unchanged when both grades agree", () => {
     expect(settle(false, "M is closed").changed).toBe(false);
   });
+});
+
+test("every kind except multiple choice can be reopened", () => {
+  expect(canReopen("formula")).toBe(true);
+  expect(canReopen("short_answer")).toBe(true);
+  expect(canReopen("proof")).toBe(true);
+  expect(canReopen("numeric")).toBe(true);
+  expect(canReopen("multiple_choice")).toBe(false);
 });
 
 test("the solution opens after a pass or two serious misses", () => {

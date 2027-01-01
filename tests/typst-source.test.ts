@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  fromStoredAnswer,
   insertSnippet,
   toPreviewSource,
   toTypstSource,
@@ -11,6 +12,23 @@ describe("toTypstSource", () => {
   test("wraps a formula and leaves a proof unchanged", () => {
     expect(toTypstSource("formula", "  a/b ")).toBe("$ a/b $");
     expect(toTypstSource("proof", "Let $x$.\n")).toBe("Let $x$.\n");
+  });
+});
+
+describe("fromStoredAnswer", () => {
+  test("unwraps a stored formula and leaves a proof unchanged", () => {
+    expect(fromStoredAnswer("formula", "$ a/b $")).toEqual({
+      mode: "formula",
+      text: "a/b",
+    });
+    expect(fromStoredAnswer("proof", "Let $x$.")).toEqual({
+      mode: "proof",
+      text: "Let $x$.",
+    });
+    expect(fromStoredAnswer("numeric", "9")).toEqual({
+      mode: "proof",
+      text: "9",
+    });
   });
 });
 

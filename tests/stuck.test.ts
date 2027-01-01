@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   type Cause,
+  currentTries,
   currentVersions,
   decideNext,
   type HelpView,
@@ -147,6 +148,56 @@ describe("currentVersions", () => {
   test("other exercises keep their place", () => {
     const other = { id: "x", variantOfId: null };
     expect(ids([other, variant, original], {})).toEqual(["x", "b"]);
+  });
+});
+
+describe("currentTries", () => {
+  const row = (
+    id: string,
+    score: number | null,
+    revises: string | null = null,
+    diagnosis: string | null = null,
+  ) => ({
+    id,
+    score,
+    feedback: score === null ? null : { blank: false, revises },
+    diagnosis,
+  });
+
+  test("a revision replaces the try it reopens", () => {
+    expect(
+      currentTries([row("a", 0.4), row("b", 0.5, "a")]).map(({ id, score }) => ({
+        id,
+        score,
+      })),
+    ).toEqual([{ id: "a", score: 0.5 }]);
+  });
+
+  test("a later revision still belongs to the same try", () => {
+    expect(
+      currentTries([
+        row("a", 0.4),
+        row("b", 1, "a"),
+        row("c", 0.2, "b"),
+      ]).map(({ id, score }) => ({ id, score })),
+    ).toEqual([{ id: "a", score: 0.2 }]);
+  });
+
+  test("a new try after help stays a separate miss", () => {
+    expect(
+      currentTries([
+        row("a", 0.4, null, "slip"),
+        row("asked", null),
+        row("b", 0.3),
+      ]).map(({ id }) => id),
+    ).toEqual(["a", "asked", "b"]);
+  });
+
+  test("a revision keeps the diagnosis of the try it replaces", () => {
+    expect(
+      currentTries([row("a", 0.4, null, "slip"), row("b", 0.5, "a")])[0]
+        .diagnosis,
+    ).toBe("slip");
   });
 });
 

@@ -81,7 +81,11 @@ export async function getMastery(
         id: exercises.id,
         variantOfId: exercises.variantOfId,
         score: max(attempts.score),
-        lastAttemptAt: max(attempts.createdAt),
+        // A later edit of a pass must not move the exercise into the last three.
+        lastAttemptAt: sql`coalesce(
+          min(${attempts.createdAt}) filter (where ${attempts.score} >= ${PASS_SCORE}),
+          max(${attempts.createdAt})
+        )`.mapWith(attempts.createdAt),
       })
       .from(exercises)
       .leftJoin(

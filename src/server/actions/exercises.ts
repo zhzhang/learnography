@@ -39,6 +39,8 @@ export async function submitAnswer(input: {
   hintsUsed: number;
   /** `progress.seen`, so that a double submit counts once. */
   seen: string | null;
+  /** The graded attempt being reopened. Null for a first try or a new try. */
+  revises?: string | null;
 }): Promise<ActionResult<ExerciseProgress>> {
   return runAction(
     "grade the answer",
@@ -47,6 +49,7 @@ export async function submitAnswer(input: {
       answer: z.string().max(MAX_ANSWER_LENGTH),
       hintsUsed: z.int().min(0).max(100),
       seen: z.uuid().nullable(),
+      revises: z.uuid().nullable().optional().default(null),
     }),
     input,
     async (parsed) => refreshAfterPass(await submitAttempt(parsed)),

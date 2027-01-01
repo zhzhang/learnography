@@ -31,6 +31,7 @@ import { LEARNER_ID } from "../domain/constants";
 import { type ExerciseProgress, isBlankAnswer } from "../domain/grading";
 import { SEED_LIMITS } from "../domain/graph";
 import {
+  currentTries,
   decideNext,
   mustDetour,
   needsDiagnosis,
@@ -82,7 +83,7 @@ export async function getHelp(
     opened: null,
   });
 
-  const all = await getHistory(db, LEARNER_ID, exerciseId);
+  const all = currentTries(await getHistory(db, LEARNER_ID, exerciseId));
   const history = all.filter(isSerious);
   const events = [...toEvents(history), ...(asked ? [ASKED] : [])];
   /** Another request was faster. Read again under the lock. */
@@ -94,7 +95,7 @@ export async function getHelp(
     return (
       (rows.at(-1)?.id ?? null) !== seen ||
       !needsDiagnosis([
-        ...toEvents(rows.filter(isSerious)),
+        ...toEvents(currentTries(rows).filter(isSerious)),
         ...(asked ? [ASKED] : []),
       ]) ||
       active.some((detour) => detour.exerciseId === exerciseId)

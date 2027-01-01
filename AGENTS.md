@@ -51,6 +51,7 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 - Code grades multiple choice, numbers and blank answers. A model only marks rubric items, and `scoreItems` computes the score.
 - A blank answer shows no rubric items, and it does not count toward opening the solution.
 - A dispute changes a mark only when the second model quotes the answer. Each attempt allows one.
+- After a formula, short answer, proof or numeric answer is graded, the learner can reopen it. A reopen inserts a new `attempts` row whose `feedback.revises` names the attempt it replaces. `currentTries` folds those rows into one try, so a reopen is not a second miss. Multiple choice stays as it is.
 - Errors that the browser may see are `InputError`s. `explainError` hides the message of any other error, because it can quote an answer key.
 - The player keeps drafts in `localStorage`. Everything else is saved on the server after each step.
 
