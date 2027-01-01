@@ -23,6 +23,7 @@ import { lastStep, quickCheckCount, type StoredCards } from "../domain/lesson";
 import { runTask, TaskStoppedError } from "../llm/run";
 import type { TaskInput } from "../llm/tasks";
 import type { Exercise } from "../llm/tasks/write-exercises";
+import { correctCards } from "./corrected-cards";
 import { writeVerifiedExercises } from "./verified-exercises";
 
 /** For tests: replaces the database, the LLM entry point and the clock. */
@@ -49,31 +50,40 @@ export async function writeLessonCards(
 }
 
 /**
- * Writes and verifies the exercises of a lesson. Returns null when `onProgress`
- * stopped it. Unlike a quick check, the core exercise cannot be left out.
+ * Corrects the cards, and writes and verifies the exercises, at the same time.
+ * Returns null when `onProgress` stopped it. Unlike a quick check, the core
+ * exercise cannot be left out.
  */
 export async function writeLessonExercises(
-  { concept, objective }: LessonInput,
+  { concept, prerequisites, objective, earlierObjectives }: LessonInput,
   cards: StoredCards,
   run: typeof runTask,
   onProgress?: () => Promise<boolean>,
 ): Promise<{ cards: StoredCards; exercises: Exercise[] } | null> {
-  const result = await writeVerifiedExercises(
-    {
-      concept,
-      objective,
+  const [corrected, result] = await Promise.all([
+    correctCards(
+      { concept, prerequisites, objective, earlierObjectives },
       cards,
-      quickChecks: quickCheckCount(cards.cards.length),
-      core: 1,
-      practice: 0,
-      difficulty: null,
-      focus: null,
-      avoid: [],
-    },
-    run,
-    onProgress,
-  );
-  if (!result) {
+      run,
+      onProgress,
+    ),
+    writeVerifiedExercises(
+      {
+        concept,
+        objective,
+        cards,
+        quickChecks: quickCheckCount(cards.cards.length),
+        core: 1,
+        practice: 0,
+        difficulty: null,
+        focus: null,
+        avoid: [],
+      },
+      run,
+      onProgress,
+    ),
+  ]);
+  if (!corrected || !result) {
     return null;
   }
   if (!result.exercises.some(({ afterCard }) => afterCard === null)) {
@@ -81,7 +91,7 @@ export async function writeLessonExercises(
       `The core exercise failed verification twice: ${result.dropped.map(({ problem }) => problem).join("; ")}`,
     );
   }
-  return { cards: result.cards ?? cards, exercises: result.exercises };
+  return { cards: corrected, exercises: result.exercises };
 }
 
 /** Plans the lessons of a concept once and returns them. */
@@ -112,8 +122,9 @@ export async function planConcept(
 }
 
 async function readLessonInput(db: Db, lesson: Lesson): Promise<LessonInput> {
-  const [concept, plan, { background }] = await Promise.all([
+  const [concept, prerequisites, plan, { background }] = await Promise.all([
     getConcept(db, LEARNER_ID, lesson.conceptId),
+    listNeighbors(db, lesson.conceptId, "prerequisites"),
     listCoreLessons(db, lesson.conceptId),
     getLearner(db, LEARNER_ID),
   ]);
@@ -124,6 +135,7 @@ async function readLessonInput(db: Db, lesson: Lesson): Promise<LessonInput> {
   const index = plan.findIndex(({ id }) => id === lesson.id);
   return {
     concept: { title, summary, level },
+    prerequisites: prerequisites.map((prerequisite) => prerequisite.title),
     objective: lesson.objective,
     earlierObjectives: plan
       .slice(0, Math.max(index, 0))
@@ -144,12 +156,22 @@ export async function generateLesson(
   { db = getDb(), run = runTask, now = clock }: Overrides = {},
 ): Promise<void> {
   let job = claimed;
-  const save = async (cards?: StoredCards) => {
-    const next = await touchLesson(db, job, now(), cards);
-    job = next ?? job;
-    return next !== null;
+  let failed = false;
+  let saving = Promise.resolve(true);
+  // Model calls run at the same time. Each save changes the token that the next
+  // one needs, so the saves wait for each other.
+  const save = (cards?: StoredCards): Promise<boolean> => {
+    saving = saving.then(async () => {
+      if (failed) {
+        return false;
+      }
+      const next = await touchLesson(db, job, now(), cards);
+      job = next ?? job;
+      return next !== null;
+    });
+    return saving;
   };
-  // A rejected output costs a second call, which gets its own 3 minutes. When a
+  // A rejected output costs a second call, which restarts the clock. When a
   // retry has replaced this job, the second call is not made.
   const runTimed: typeof runTask = (task, input, options) =>
     run(task, input, { ...options, beforeRetry: () => save() });
@@ -173,6 +195,9 @@ export async function generateLesson(
       return;
     }
     console.error(`Could not generate lesson ${job.lesson.id}:`, error);
+    // A call that still runs must not make the lesson "cards_ready" again.
+    failed = true;
+    await saving.catch(() => {});
     await failLesson(db, job);
   }
 }

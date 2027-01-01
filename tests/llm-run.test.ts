@@ -13,7 +13,12 @@ import { MissingFixtureError } from "@/llm/fixtures";
 import expandGraphCases from "@/llm/fixtures/expand-graph.json";
 import saved from "@/llm/fixtures/lessons.json";
 import resolveSeedCases from "@/llm/fixtures/resolve-seed.json";
-import { LlmOutputError, runTask, TaskStoppedError } from "@/llm/run";
+import {
+  LlmOutputError,
+  type LlmResponse,
+  runTask,
+  TaskStoppedError,
+} from "@/llm/run";
 import { validateOutput } from "@/llm/validate";
 import type { Exercise } from "@/llm/tasks/write-exercises";
 
@@ -143,6 +148,29 @@ describe("runTask, live", () => {
     expect(model.doGenerateCalls).toHaveLength(1);
   });
 
+  test("limits how much the verifier thinks, and only the verifier", async () => {
+    const verifier = setup({ text: GOOD });
+    await runTask("checkVerifier", {}, verifier.overrides);
+    expect(verifier.model.doGenerateCalls[0].reasoning).toBe("medium");
+    const teacher = setup({ text: GOOD });
+    await runTask("checkTeacher", {}, teacher.overrides);
+    expect(teacher.model.doGenerateCalls[0].reasoning).toBeUndefined();
+  });
+
+  test("hands every response to the caller, also a rejected one", async () => {
+    const { overrides } = setup({ text: WRONG_TYPE }, { text: GOOD });
+    const responses: LlmResponse[] = [];
+    await runTask(
+      "checkFast",
+      {},
+      { ...overrides, onResponse: (response) => responses.push(response) },
+    );
+    expect(responses).toEqual([
+      { task: "checkFast", text: WRONG_TYPE, issues: [expect.any(String)] },
+      { task: "checkFast", text: GOOD, issues: [] },
+    ]);
+  });
+
   test("protects quoted Typst before it checks the formulas", async () => {
     const answer = "So $x in H$ and $#h(1em) y$.";
     const { overrides, logged } = setup({
@@ -263,6 +291,7 @@ describe("runTask, fixture", () => {
     });
     const { cards } = await runTask("writeCards", {
       concept,
+      prerequisites: [],
       objective: plan.objectives[0],
       earlierObjectives: [],
       nextObjective: plan.objectives[1],
@@ -275,13 +304,21 @@ describe("runTask, fixture", () => {
       cards,
       ...request,
     });
-    const verified = await runTask("verifyLesson", {
+    const review = await runTask("verifyCards", {
+      concept,
+      prerequisites: [],
+      objective: plan.objectives[0],
+      earlierObjectives: [],
+      cards,
+      spareWords: 100,
+    });
+    expect(review.findings).toEqual([]);
+    const { solutions } = await runTask("solveExercises", {
       concept,
       cards,
       exercises: exercises.map(publicPart),
-      maxWords: 700,
     });
-    expect(verified.solutions).toHaveLength(exercises.length);
+    expect(solutions).toHaveLength(exercises.length);
 
     const core = exercises.find((exercise) => exercise.key === "core")!;
     const grade = await runTask("gradeAnswer", {
@@ -319,6 +356,7 @@ describe("runTask, fixture", () => {
   )("has a usable lesson on %s", async (title, lesson) => {
     const cards = await runTask("writeCards", {
       concept: { ...concept, title },
+      prerequisites: [],
       objective: lesson.objective,
       earlierObjectives: [],
       nextObjective: null,
@@ -361,18 +399,17 @@ describe("runTask, fixture", () => {
     expect(error.message).toContain("Hilbert Space");
   });
 
-  test("verifyLesson refuses input that contains an answer key", async () => {
+  test("solveExercises refuses input that contains an answer key", async () => {
     const { exercises } = await runTask("writeExercises", {
       concept,
       objective: saved[1].lessons[0].objective,
       cards: saved[1].lessons[0].cards.cards,
       ...request,
     });
-    const error = await runTask("verifyLesson", {
+    const error = await runTask("solveExercises", {
       concept,
       cards: [],
       exercises,
-      maxWords: 700,
     }).catch((e) => e);
     expect(error.message).toContain("answerKey");
   });

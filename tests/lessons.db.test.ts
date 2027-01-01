@@ -158,7 +158,7 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
       ]);
     });
 
-    test("a stage without progress for 3 minutes fails, and a retry takes over", async () => {
+    test("a stage without progress for too long fails, and a retry takes over", async () => {
       const conceptId = await addConcept("Hilbert Space");
       const now = () => T0;
       const { job } = (await startNextLesson(conceptId, { db, now }))!;
@@ -189,15 +189,15 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
       expect((await getLesson(db, id))?.status).toBe("ready");
     });
 
-    test("every stage restarts the 3 minutes", async () => {
+    test("every stage restarts the clock", async () => {
       const conceptId = await addConcept("Hilbert Space");
       let time = T0;
       const now = () => time;
       const { job } = (await startNextLesson(conceptId, { db, now }))!;
       const statuses: unknown[] = [];
       const run = (async (task: TaskName, input: never) => {
-        // Each call takes 2 minutes, so together they take longer than 3.
-        time = new Date(time.getTime() + 2 * 60_000);
+        // Together the calls take longer than the limit.
+        time = new Date(time.getTime() + STALL_MS / 2);
         statuses.push(await refreshLessonStatus(db, job!.lesson.id, time));
         return runTask(task, input);
       }) as typeof runTask;
@@ -207,12 +207,52 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
       expect((await getLesson(db, job!.lesson.id))?.status).toBe("ready");
     });
 
+    test("the cards are checked while the exercises are written", async () => {
+      const conceptId = await addConcept("Hilbert Space");
+      const { job } = (await startNextLesson(conceptId, { db }))!;
+      // Each of the two calls waits until the other one has started.
+      const started = { verifyCards: Promise.withResolvers<void>(), writeExercises: Promise.withResolvers<void>() };
+      const run = (async (task: TaskName, input: never) => {
+        if (task === "verifyCards" || task === "writeExercises") {
+          started[task].resolve();
+          await Promise.all([
+            started.verifyCards.promise,
+            started.writeExercises.promise,
+          ]);
+        }
+        return runTask(task, input);
+      }) as typeof runTask;
+      await generateLesson(job!, { db, run });
+      expect((await getLesson(db, job!.lesson.id))?.status).toBe("ready");
+    });
+
+    test("a failed lesson stays failed while another call still runs", async () => {
+      const conceptId = await addConcept("Hilbert Space");
+      const { job } = (await startNextLesson(conceptId, { db }))!;
+      const exercisesWritten = Promise.withResolvers<void>();
+      const { run: counting, calls } = counted("verifyCards");
+      const run = (async (task: TaskName, input: never) => {
+        if (task === "writeExercises") {
+          await exercisesWritten.promise;
+        }
+        return counting(task, input);
+      }) as typeof runTask;
+      await generateLesson(job!, { db, run });
+      const status = async () => (await getLesson(db, job!.lesson.id))?.status;
+      expect(await status()).toBe("failed");
+
+      exercisesWritten.resolve();
+      await Bun.sleep(50);
+      expect(await status()).toBe("failed");
+      expect(calls).not.toContain("solveExercises");
+    });
+
     describe("a model call that is rejected", () => {
-      const SLOW = 107_000;
+      const SLOW = 250_000;
 
       /**
-       * Generates a lesson whose first verification is unusable. Only that task
-       * goes through the live path, with a fake model that takes 107 seconds.
+       * Generates a lesson whose first solutions are unusable. Only that task
+       * goes through the live path, with a fake model that takes 250 seconds.
        */
       async function generateWithSlowRetry(
         afterCall: (calls: number, job: LessonJob, now: Date) => Promise<void>,
@@ -224,7 +264,7 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
         let calls = 0;
         const run: typeof runTask = async (task, input, options) => {
           const output = await runTask(task, input);
-          if (task !== "verifyLesson") {
+          if (task !== "solveExercises") {
             return output;
           }
           const model = new MockLanguageModelV4({
@@ -264,14 +304,14 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
         return { id: job!.lesson.id, calls };
       }
 
-      test("gets its own 3 minutes for the second call", async () => {
+      test("restarts the clock for the second call", async () => {
         const statuses: unknown[] = [];
         const { id, calls } = await generateWithSlowRetry(
           async (_calls, job, now) => {
             statuses.push(await refreshLessonStatus(db, job.lesson.id, now));
           },
         );
-        // 214 seconds in total, which is more than the limit for one call.
+        // 500 seconds in total, which is more than the limit for one call.
         expect(2 * SLOW).toBeGreaterThan(STALL_MS);
         expect(calls).toBe(2);
         expect(statuses).toEqual(["cards_ready", "cards_ready"]);

@@ -10,7 +10,7 @@ import {
 import { ZodError } from "zod";
 import { insertLlmCall, type LlmCallRecord } from "../db/queries/llm-calls";
 import { fixtures } from "./fixtures";
-import { getModel } from "./registry";
+import { getModel, getReasoning, type Reasoning } from "./registry";
 import { type TaskInput, type TaskName, type TaskOutput, tasks } from "./tasks";
 import type { TaskDefinition } from "./tasks/shared";
 import { validateOutput } from "./validate";
@@ -43,10 +43,19 @@ type Overrides = {
   logCall?: (record: LlmCallRecord) => Promise<void>;
   /** Runs before the second call to the model. False stops the task. */
   beforeRetry?: () => Promise<boolean>;
+  /** Receives each response, also one that is rejected. */
+  onResponse?: (response: LlmResponse) => void;
+};
+
+/** `issues` is empty when the response was accepted. */
+export type LlmResponse = {
+  task: TaskName;
+  text: string | null;
+  issues: string[];
 };
 
 type CallResult<Output> =
-  | { ok: true; output: Output }
+  | { ok: true; output: Output; text: string }
   | { ok: false; issues: string[]; text: string | null; retry: boolean };
 
 /**
@@ -82,6 +91,7 @@ export async function runTask<N extends TaskName>(
   const { id, model } = overrides.model
     ? { id: "override", model: overrides.model }
     : getModel(definition.role);
+  const reasoning = getReasoning(definition.role);
   const logCall = overrides.logCall ?? insertLlmCall;
   const messages: ModelMessage[] = [
     { role: "user", content: definition.prompt(parsedInput) },
@@ -91,8 +101,14 @@ export async function runTask<N extends TaskName>(
     const result = await callModel(task, definition, parsedInput, {
       id,
       model,
+      reasoning,
       messages,
       logCall,
+    });
+    overrides.onResponse?.({
+      task,
+      text: result.text,
+      issues: result.ok ? [] : result.issues,
     });
     if (result.ok) {
       return result.output;
@@ -144,6 +160,7 @@ async function callModel<I, O>(
   options: {
     id: string;
     model: LanguageModel;
+    reasoning: Reasoning | undefined;
     messages: ModelMessage[];
     logCall: (record: LlmCallRecord) => Promise<void>;
   },
@@ -174,6 +191,7 @@ async function callModel<I, O>(
   try {
     const result = await generateText({
       model: options.model,
+      reasoning: options.reasoning,
       instructions: definition.instructions,
       messages: options.messages,
       output: Output.object({ schema: definition.output }),
@@ -190,7 +208,7 @@ async function callModel<I, O>(
     await log(result.usage, issues.length > 0 ? issues.join("; ") : null);
     return issues.length > 0
       ? { ok: false, issues, text: result.text, retry: true }
-      : { ok: true, output };
+      : { ok: true, output, text: result.text };
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error)) {
       // The SDK also parses partial text, so an early stop can end up here.

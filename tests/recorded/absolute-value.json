@@ -1,0 +1,57 @@
+{
+  "draft": {
+    "hook": "The temperatures $-5$ °C and $5$ °C are equally far from $0$ °C, on opposite sides of it. Absolute value records how far a number is from zero and ignores the side. That is why $\\lvert x \\rvert = 5$ has two solutions, and why it is easy to miss one.",
+    "cards": [
+      {
+        "title": "Absolute value is a distance",
+        "body": "In this lesson, *number* means real number: one that can be written as a finite or infinite decimal. (The symbol $\\infty$ is not one.)\n\nA **number line** is a straight line with a marked point $0$ and a fixed unit of length. For each positive number $p$ (that is, $p > 0$), the point $p$ units to the right of $0$ is labelled $p$, and the point $p$ units to the left is labelled $-p$. A line with the label $2$ placed three units from $0$ is not a number line.\n\nThe **distance** between two points is the length, in units, of the segment joining them. It is $0$ when the points coincide, and it is never negative. So \"$-4$ units\" is not a distance.\n\n**Definition.** For any number $x$, the **absolute value** $\\lvert x \\rvert$ is the distance from $x$ to $0$ on the number line.\n\n- $\\lvert 4 \\rvert = 4$, because $4$ is four units from $0$.\n- $\\lvert -4 \\rvert = 4$, because $-4$ is also four units from $0$.\n- $\\lvert 0 \\rvert = 0$.\n\n**Failing case.** \"Change the sign\" is not absolute value: it turns $4$ into $-4$, which is not a distance."
+      },
+      {
+        "title": "A rule for computing it",
+        "body": "The **opposite** of a number $x$, written $-x$, is the number that gives $0$ when added to $x$. The opposite of $-4$ is $4$, since $-4 + 4 = 0$. But $5$ and $-3$ are not opposites, since their sum is $2$.\n\n**Theorem 1.** For every number $x$,\n\n$$\\lvert x \\rvert = \\begin{cases} x & \\text{if } x \\ge 0,\\\\ -x & \\text{if } x < 0. \\end{cases}$$\n\n**Proof.**\n\n- If $x = 0$, the distance is $0$, which equals $x$.\n- If $x > 0$, the point $x$ is $x$ units from $0$, so $\\lvert x \\rvert = x$.\n- If $x < 0$, write $x = -p$ with $p > 0$. This point is $p$ units from $0$, so $\\lvert x \\rvert = p$. Since $-p + p = 0$, the opposite of $x$ is $p$. Hence $\\lvert x \\rvert = -x$. ∎\n\n**Example.** Since $-2.5 < 0$, we get $\\lvert -2.5 \\rvert = -(-2.5) = 2.5$."
+      },
+      {
+        "title": "Every solution of |x| = a",
+        "body": "A **solution** of an equation in $x$ is a number that makes the equation true when put in place of $x$. For example, $3$ is not a solution of $\\lvert x \\rvert = 5$, because $\\lvert 3 \\rvert = 3$.\n\n**Intuition.** For positive $a$, you can walk $a$ units right or left from $0$.\n\n**Theorem 2.** Let $a$ be a number. The equation $\\lvert x \\rvert = a$ has\n\n- exactly two solutions, $x = a$ and $x = -a$, if $a > 0$;\n- exactly one solution, $x = 0$, if $a = 0$;\n- no solution if $a < 0$.\n\n**Proof.**\n\n- **Case $a > 0$.** Suppose $\\lvert x \\rvert = a$. By Theorem 1, either $x \\ge 0$ and $x = a$, or $x < 0$ and $-x = a$, so $x = -a$. Nothing else is possible. Both work, because the points $a$ and $-a$ are each $a$ units from $0$. They differ, because one is positive and the other negative.\n- **Case $a = 0$.** Only the point $0$ is at distance $0$ from $0$.\n- **Case $a < 0$.** A distance is never negative. ∎"
+      },
+      {
+        "title": "Using the theorem",
+        "body": "Look at the sign of $a$ first.\n\n- $\\lvert x \\rvert = 7$: here $7 > 0$, so the solutions are $x = 7$ and $x = -7$.\n- $\\lvert x \\rvert = 0$: the only solution is $x = 0$.\n- $\\lvert x \\rvert = -3$: here $-3 < 0$, so there is no solution. Trying $x = -3$ fails: $\\lvert -3 \\rvert = 3$, not $-3$."
+      }
+    ],
+    "recap": "The absolute value $\\lvert x \\rvert$ is the distance from $x$ to $0$. It equals $x$ when $x \\ge 0$ and $-x$ when $x < 0$. The equation $\\lvert x \\rvert = a$ has the two solutions $a$ and $-a$ when $a > 0$, the single solution $0$ when $a = 0$, and no solution when $a < 0$.",
+    "nextPreview": "Next, you will compute the distance between any two numbers $a$ and $b$ as $\\lvert a - b \\rvert$, and see why $\\lvert a \\rvert - \\lvert b \\rvert$ can fail."
+  },
+  "rejected": [
+    {
+      "card": 0,
+      "problem": "This card uses the symbol $\\lvert x \\rvert$ and the terms absolute value, number, and solution before they are defined, and states without proof that $\\lvert x \\rvert = 5$ has two solutions.",
+      "replacement": "The temperatures $-5$ °C and $5$ °C lie equally far from $0$ °C, on either side. Next, we formalize how far a value lies from zero and see why two values can match."
+    },
+    {
+      "card": 1,
+      "problem": "Positive lacks a failing case, negative and sign are used without definition, distance does not state that distinct points have positive distance, and the real-number properties ensuring every number labels one point on the number line are neither proved nor labelled without proof.",
+      "replacement": "Here *number* means real number: a finite or infinite decimal ($\\infty$ is not one). A number $x$ is **positive** if $x > 0$ ($0$ is not) and **negative** if $x < 0$ ($0$ is not).\n\nA **number line** is a straight line with marked $0$ and fixed unit length: for each positive $p$, the point $p$ units right of $0$ is labelled $p$, and $p$ units left is $-p$. Placing $2$ three units from $0$ is not one. (Stated without proof, as proving it requires constructing the real numbers: every number $x$ satisfies exactly one of $x > 0$, $x = 0$, or $x < 0$, and negative numbers are precisely the $-p$ with unique $p > 0$, so each number labels one point.)\n\nThe **distance** between two points is the length, in units, of the segment joining them: $0$ when they coincide and positive otherwise, so never negative (\"$-4$ units\" is not one).\n\n**Definition.** For any number $x$, its **absolute value** $\\lvert x \\rvert$ is the distance from $x$ to $0$ on the number line: $\\lvert 4 \\rvert = \\lvert -4 \\rvert = 4$, $\\lvert 0 \\rvert = 0$.\n\n**Failing case.** Flipping positive and negative is not absolute value: it sends $4$ to $-4$, not a distance."
+    },
+    {
+      "card": 2,
+      "problem": "The definition of opposite and the proof of Theorem 1 rely on real-number properties (every number has a unique opposite with $x + (-x) = (-x) + x = 0$, and for $p > 0$ the label $-p$ satisfies $-p + p = 0$) that are neither proved nor labelled as stated without proof.",
+      "replacement": "The **opposite** of a number $x$, written $-x$, is the number giving $0$ when added to $x$. (Stated without proof, as proving it requires constructing the real numbers: every number $x$ has a unique opposite $-x$, with $x + (-x) = (-x) + x = 0$, and for $p > 0$ the label $-p$ is the opposite of $p$, so $-p + p = 0$.) Thus $-4$ has opposite $4$, while $5$ and $-3$ are not opposites (sum $2$).\n\n**Theorem 1.** For every number $x$,\n\n$$\\lvert x \\rvert = \\begin{cases} x & \\text{if } x \\ge 0,\\\\ -x & \\text{if } x < 0. \\end{cases}$$\n\n**Proof.** Every $x$ satisfies $x = 0$, $x > 0$, or $x < 0$ ($x \\ge 0$ means $x > 0$ or $x = 0$).\n\n- If $x = 0$, the distance from $0$ to $0$ is $0 = x$.\n- If $x > 0$, $x$ lies $x$ units from $0$, so $\\lvert x \\rvert = x$.\n- If $x < 0$, write $x = -p$ ($p > 0$). It lies $p$ units from $0$, so $\\lvert x \\rvert = p$. Since $x + p = -p + p = 0$ and opposites are unique, $p = -x$, so $\\lvert x \\rvert = -x$. ∎\n\n**Example.** Since $-2.5 < 0$, $\\lvert -2.5 \\rvert = -(-2.5) = 2.5$."
+    },
+    {
+      "card": 3,
+      "problem": "The proof of Theorem 2 skips justifying why $-x = a$ implies $x = -a$, why $a$ and $-a$ cannot be equal, why no nonzero point is at distance $0$ from $0$, and why $a < 0$ is ruled out by distances never being negative.",
+      "replacement": "A **solution** of an equation in $x$ is a number making it true when substituted for $x$. For instance, $3$ is not a solution of $\\lvert x \\rvert = 5$, since $\\lvert 3 \\rvert = 3 \\neq 5$.\n\n**Intuition.** For positive $a$, walk $a$ units right or left from $0$.\n\n**Theorem 2.** Let $a$ be a number. The equation $\\lvert x \\rvert = a$ has:\n\n- exactly two solutions, $x = a$ and $x = -a$, if $a > 0$;\n- exactly one solution, $x = 0$, if $a = 0$;\n- no solution if $a < 0$.\n\n**Proof.**\n\n- **Case $a > 0$.** Suppose $\\lvert x \\rvert = a$. By Theorem 1, either $x \\ge 0$ and $x = a$, or $x < 0$ and $-x = a$; then $a + x = (-x) + x = 0$, so $x = -a$ by uniqueness of opposites. Both work, as $a$ and $-a$ lie $a$ units from $0$. They differ, since $a > 0$, $-a < 0$, and no number is both.\n- **Case $a = 0$.** Only $0$ has distance $0$ from $0$ (distinct points have positive distance), so $x = 0$ is the only solution.\n- **Case $a < 0$.** Here $a$ is negative, while distance is never negative, so no solution exists. ∎"
+    },
+    {
+      "card": 4,
+      "problem": "This card uses the symbol $a$ without introducing the equation $\\lvert x \\rvert = a$ and uses the undefined term sign.",
+      "replacement": "For a number $a$, solve $\\lvert x \\rvert = a$ by checking if $a$ is positive, zero, or negative, then applying Theorem 2.\n\n- $\\lvert x \\rvert = 7$: $7 > 0$, so $x = 7$ and $x = -7$.\n- $\\lvert x \\rvert = 0$: only $x = 0$.\n- $\\lvert x \\rvert = -3$: $-3 < 0$, so no solution (trying $x = -3$ gives $\\lvert -3 \\rvert = 3 \\neq -3$)."
+    },
+    {
+      "card": 5,
+      "problem": "The recap uses the symbols $x$ and $a$ without stating that they stand for any numbers.",
+      "replacement": "For any number $x$, $\\lvert x \\rvert$ is the distance from $x$ to $0$: $x$ if $x \\ge 0$, and $-x$ if $x < 0$. For any number $a$, $\\lvert x \\rvert = a$ has two solutions $a$ and $-a$ if $a > 0$, one solution $0$ if $a = 0$, and none if $a < 0$."
+    }
+  ]
+}

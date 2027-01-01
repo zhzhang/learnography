@@ -6,6 +6,24 @@ import type { LanguageModel } from "ai";
 export const ROLES = ["teacher", "grader", "verifier", "fast"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** How much a model thinks. The names are those of the AI SDK. */
+const REASONING_LEVELS = [
+  "provider-default",
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+export type Reasoning = (typeof REASONING_LEVELS)[number];
+
+// With its default, the verifier thought for over 4 minutes about one lesson.
+const DEFAULT_REASONING: Partial<Record<Role, Reasoning>> = {
+  verifier: "medium",
+};
+
 type Env = Record<string, string | undefined>;
 type ReadVariable = (name: string) => string;
 
@@ -31,6 +49,25 @@ const PROVIDERS: Record<
 
 export function modelVariable(role: Role): string {
   return `MODEL_${role.toUpperCase()}`;
+}
+
+/** Returns `REASONING_<ROLE>`, or the default of the role. */
+export function getReasoning(
+  role: Role,
+  env: Env = process.env,
+): Reasoning | undefined {
+  const variable = `REASONING_${role.toUpperCase()}`;
+  const value = env[variable];
+  if (!value) {
+    return DEFAULT_REASONING[role];
+  }
+  const level = REASONING_LEVELS.find((item) => item === value);
+  if (!level) {
+    throw new Error(
+      `${variable} must be one of: ${REASONING_LEVELS.join(", ")}.`,
+    );
+  }
+  return level;
 }
 
 /** Returns the model that `MODEL_<ROLE>` selects as "provider:model-id". */

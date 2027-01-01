@@ -4,9 +4,9 @@ import { expandGraph } from "@/llm/tasks/expand-graph";
 import { gradeAnswer, regradeAnswer } from "@/llm/tasks/grade-answer";
 import { resolveSeed } from "@/llm/tasks/resolve-seed";
 import { writeCards } from "@/llm/tasks/write-cards";
-import type { TaskOutput } from "@/llm/tasks";
 import { planLessons } from "@/llm/tasks/plan-lessons";
-import { verifyLesson } from "@/llm/tasks/verify-lesson";
+import { rewriteSections } from "@/llm/tasks/rewrite-sections";
+import { verifyCards } from "@/llm/tasks/verify-cards";
 import {
   type Exercise,
   type RejectedExercise,
@@ -60,6 +60,7 @@ test("writeCards limits the words and counts a formula as one", () => {
   });
   const input = {
     concept,
+    prerequisites: [],
     objective: "o",
     earlierObjectives: [],
     nextObjective: null,
@@ -69,7 +70,7 @@ test("writeCards limits the words and counts a formula as one", () => {
   expect(writeCards.check!(lesson("$a + b + c$ ".repeat(600)), input)).toEqual(
     [],
   );
-  expect(writeCards.check!(lesson("word ".repeat(701)), input)).toHaveLength(1);
+  expect(writeCards.check!(lesson("word ".repeat(651)), input)).toHaveLength(1);
 });
 
 describe("writeExercises", () => {
@@ -199,107 +200,61 @@ describe("writeExercises", () => {
   });
 });
 
-describe("verifyLesson", () => {
-  const input = {
-    concept,
-    cards: [
-      { title: "Intro", body: "one two three" },
-      { title: "Card", body: "one two three" },
-    ],
-    exercises: [],
-    maxWords: 20,
-  };
-  type Output = TaskOutput<"verifyLesson">;
-  type Term = Output["checklist"]["terms"][number];
-  type Claim = Output["checklist"]["claims"][number];
+describe("the checks of a lesson", () => {
+  const cards = [
+    { title: "Intro", body: "one two three" },
+    { title: "Card", body: "one two three" },
+  ];
 
-  const check = ({
-    term = {},
-    claim = {},
-    fixes = [],
-  }: {
-    term?: Partial<Term>;
-    claim?: Partial<Claim>;
-    fixes?: { card: number; replacement: string }[];
-  }) =>
-    verifyLesson.check!(
-      {
-        checklist: {
-          terms: [
+  test("a finding must name an existing card", () => {
+    const check = (card: number) =>
+      verifyCards.check!(
+        {
+          checklist: { terms: [], claims: [] },
+          findings: [
             {
-              term: "complete",
-              card: 1,
-              status: "defined",
-              failingCase: "given",
-              evidence: "",
-              ...term,
-            },
-          ],
-          claims: [
-            {
-              claim: "C is complete",
-              card: 1,
-              status: "proved",
-              evidence: "",
-              ...claim,
+              card,
+              kind: "false",
+              subject: "s",
+              impact: "",
+              blocks: true,
+              problem: "p",
+              edits: [],
             },
           ],
         },
-        cardErrors: fixes.map((fix) => ({ problem: "p", ...fix })),
-        solutions: [],
-      },
-      input,
-    );
-  const fix = { card: 1, replacement: "fixed" };
-
-  test("accepts a checklist without gaps", () => {
-    expect(check({})).toEqual([]);
-    expect(check({ term: { status: "assumed", failingCase: null } })).toEqual(
-      [],
-    );
-    expect(check({ claim: { status: "labelled" } })).toEqual([]);
+        {
+          concept,
+          prerequisites: [],
+          objective: "o",
+          earlierObjectives: [],
+          cards,
+          spareWords: 0,
+        },
+      );
+    expect(check(1)).toEqual([]);
+    expect(check(2)).toEqual([expect.stringContaining("no card 2")]);
   });
 
-  test.each([
-    ["an undefined term", { term: { status: "missing", failingCase: null } }],
-    ["a missing failing case", { term: { failingCase: "missing" } }],
-    ["an unproved fact", { claim: { status: "unsupported" } }],
-    ["a false sentence", { claim: { status: "false" } }],
-  ] as const)("does not let %s pass without a correction", (_name, gap) => {
-    expect(check(gap)).toEqual([
-      expect.stringContaining("no entry for card 1"),
+  test("a rewrite covers each card with a problem and keeps the limit", () => {
+    const problem = { card: 1, subject: "s", problem: "p", suggestion: "" };
+    const check = (...sections: { card: number; body: string }[]) =>
+      rewriteSections.check!(
+        { sections },
+        {
+          concept,
+          prerequisites: [],
+          objective: "o",
+          cards,
+          problems: [problem, problem],
+          maxWords: 8,
+        },
+      );
+    expect(check({ card: 1, body: "one two $a b c$" })).toEqual([]);
+    expect(check({ card: 1, body: "one two three four" })).toEqual([
+      expect.stringContaining("9 words"),
     ]);
-    expect(check({ ...gap, fixes: [{ ...fix, card: 0 }] })).toHaveLength(1);
-    expect(check({ ...gap, fixes: [fix] })).toEqual([]);
-  });
-
-  test("a defined term needs a verdict on its failing case", () => {
-    expect(check({ term: { failingCase: null } })).toHaveLength(1);
-  });
-
-  test("cannot be left empty when there are cards", () => {
-    const empty = {
-      checklist: { terms: [], claims: [] },
-      cardErrors: [],
-      solutions: [],
-    };
-    expect(verifyLesson.check!(empty, input)).toHaveLength(1);
-    expect(verifyLesson.check!(empty, { ...input, cards: [] })).toEqual([]);
-  });
-
-  test("corrects a card once and keeps the word limit", () => {
-    expect(check({ fixes: [fix, fix] })).toEqual([
-      expect.stringContaining("more than one entry"),
-    ]);
-    const long = (words: number) => ({
-      card: 1,
-      replacement: "word ".repeat(words),
-    });
-    // 4 words in the first card, and the title of the second.
-    expect(check({ fixes: [long(15)] })).toEqual([]);
-    expect(check({ fixes: [long(16)] })).toEqual([
-      expect.stringContaining("21 words"),
-    ]);
+    expect(check({ card: 0, body: "x" })).toHaveLength(2);
   });
 });
 

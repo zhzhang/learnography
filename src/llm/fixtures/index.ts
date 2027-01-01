@@ -4,6 +4,7 @@ import checkRole from "./check-role.json";
 import diagnoseGap from "./diagnose-gap.json";
 import expandGraph from "./expand-graph.json";
 import {
+  approve,
   findCards,
   findExercises,
   findPlan,
@@ -63,7 +64,14 @@ export const fixtures: {
     orMissing("writeCards", concept.title, findCards(objective)),
   writeExercises: (input) =>
     orMissing("writeExercises", input.concept.title, findExercises(input)),
-  verifyLesson: solve,
+  verifyCards: approve,
+  rewriteSections: ({ cards, problems }) => ({
+    sections: [...new Set(problems.map(({ card }) => card))].map((card) => ({
+      card,
+      body: cards[card].body,
+    })),
+  }),
+  solveExercises: solve,
   gradeAnswer: (input) =>
     orMissing("gradeAnswer", input.exercise.key, mark(input, false)),
   regradeAnswer: (input) =>
