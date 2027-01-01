@@ -9,6 +9,9 @@ import { insertLlmCall } from "../src/db/queries/llm-calls";
 import type { Level } from "../src/domain/constants";
 import type { StoredCards } from "../src/domain/lesson";
 import { runTask } from "../src/llm/run";
+import type { TaskOutput } from "../src/llm/tasks";
+import { countWords } from "../src/llm/tasks/shared";
+import { findGaps } from "../src/llm/tasks/verify-lesson";
 import type { Exercise } from "../src/llm/tasks/write-exercises";
 import { gradeAnswer } from "../src/server/exercises";
 import { writeLessonCards, writeLessonExercises } from "../src/server/lessons";
@@ -33,8 +36,11 @@ const CONCEPTS: { title: string; summary: string; level: Level }[] = [
 process.env.LLM_MODE = "live";
 
 let calls = 0;
-const run: typeof runTask = (task, input) =>
-  runTask(task, input, {
+/** Filled by `run`, because the app itself does not keep the checklist. */
+let checklists: TaskOutput<"verifyLesson">["checklist"][] = [];
+const run: typeof runTask = async (task, input, options) => {
+  const output = await runTask(task, input, {
+    ...options,
     logCall: async (record) => {
       calls += 1;
       const seconds = Math.round(record.durationMs / 1000);
@@ -44,6 +50,11 @@ const run: typeof runTask = (task, input) =>
       await insertLlmCall(record);
     },
   });
+  if (task === "verifyLesson") {
+    checklists.push((output as TaskOutput<"verifyLesson">).checklist);
+  }
+  return output;
+};
 
 let failed = false;
 /** Runs one check. An error fails it, and the others still run. */
@@ -110,6 +121,17 @@ ${cards.nextPreview ?? ""}
 
 ${cards.corrections.map(({ section, problem }) => `- Section ${section}: ${problem}`).join("\n") || "None."}
 
+## Checklist of the verifier
+
+${checklists
+  .map(
+    ({ terms, claims }, i) => `Round ${i + 1}, before its corrections:
+
+${terms.map((t) => `- ${t.status}${t.failingCase ? `, failing case ${t.failingCase}` : ""}: \`${t.term}\` (section ${t.card}) \`${t.evidence}\``).join("\n")}
+${claims.map((c) => `- ${c.status}: \`${c.claim}\` (section ${c.card}) \`${c.evidence}\``).join("\n")}`,
+  )
+  .join("\n\n")}
+
 ${exercises
   .map(
     (e) => `## Exercise ${e.key} (${e.kind}, difficulty ${e.difficulty})
@@ -128,6 +150,7 @@ ${e.rubric.map((r) => `- ${r.id} (${r.points}): ${r.criterion}`).join("\n")}`,
 await mkdir(OUTPUT_DIR, { recursive: true });
 for (const concept of CONCEPTS) {
   await check(`Lesson: ${concept.title} (${concept.level})`, async () => {
+    checklists = [];
     const { objectives } = await run("planLessons", {
       concept,
       prerequisites: [],
@@ -152,9 +175,21 @@ for (const concept of CONCEPTS) {
       file,
       toMarkdown(concept.title, objectives, cards, exercises),
     );
+    const gaps = checklists.flatMap(findGaps);
+    const words = countWords(
+      [
+        cards.hook,
+        ...cards.cards.flatMap((c) => [c.title, c.body]),
+        cards.recap,
+        cards.nextPreview ?? "",
+      ].join(" "),
+    );
     const checks = exercises.filter((e) => e.afterCard !== null).length;
     console.log(
       `  ${objectives.length} lessons planned, ${cards.cards.length} cards, ${checks} quick checks, ${cards.corrections.length} corrections`,
+    );
+    console.log(
+      `  ${words} words, ${checklists.length} verification rounds, ${gaps.length} gaps found and corrected`,
     );
     console.log(`  saved to ${file}`);
     return [];

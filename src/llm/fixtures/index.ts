@@ -62,12 +62,8 @@ export const fixtures: {
   writeCards: ({ concept, objective }) =>
     orMissing("writeCards", concept.title, findCards(objective)),
   writeExercises: (input) =>
-    orMissing(
-      "writeExercises",
-      input.concept.title,
-      findExercises(input),
-    ),
-  verifyLesson: ({ exercises }) => solve(exercises),
+    orMissing("writeExercises", input.concept.title, findExercises(input)),
+  verifyLesson: solve,
   gradeAnswer: (input) =>
     orMissing("gradeAnswer", input.exercise.key, mark(input, false)),
   regradeAnswer: (input) =>

@@ -148,7 +148,7 @@ const isStalled = (now: Date) =>
 /** The running status that fits what is saved so far. */
 const runningStatus = sql`case when ${lessons.cards} is null then 'generating'::lesson_status else 'cards_ready'::lesson_status end`;
 
-/** The status, after a stage without progress for 3 minutes became "failed". */
+/** The status, after a model call of more than 3 minutes made it "failed". */
 export async function refreshLessonStatus(
   db: Db,
   id: string,

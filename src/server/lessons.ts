@@ -20,7 +20,7 @@ import {
 import { LEARNER_ID } from "../domain/constants";
 import { learningDay } from "../domain/day";
 import { lastStep, quickCheckCount, type StoredCards } from "../domain/lesson";
-import { runTask } from "../llm/run";
+import { runTask, TaskStoppedError } from "../llm/run";
 import type { TaskInput } from "../llm/tasks";
 import type { Exercise } from "../llm/tasks/write-exercises";
 import { writeVerifiedExercises } from "./verified-exercises";
@@ -149,20 +149,29 @@ export async function generateLesson(
     job = next ?? job;
     return next !== null;
   };
+  // A rejected output costs a second call, which gets its own 3 minutes. When a
+  // retry has replaced this job, the second call is not made.
+  const runTimed: typeof runTask = (task, input, options) =>
+    run(task, input, { ...options, beforeRetry: () => save() });
   try {
     const input = await readLessonInput(db, job.lesson);
     let { cards } = job.lesson;
     if (!cards) {
-      cards = await writeLessonCards(input, run);
+      cards = await writeLessonCards(input, runTimed);
       if (!(await save(cards))) {
         return;
       }
     }
-    const result = await writeLessonExercises(input, cards, run, () => save());
+    const result = await writeLessonExercises(input, cards, runTimed, () =>
+      save(),
+    );
     if (result) {
       await finishLesson(db, job, result.cards, result.exercises);
     }
   } catch (error) {
+    if (error instanceof TaskStoppedError) {
+      return;
+    }
     console.error(`Could not generate lesson ${job.lesson.id}:`, error);
     await failLesson(db, job);
   }

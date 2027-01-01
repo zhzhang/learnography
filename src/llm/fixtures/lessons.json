@@ -262,7 +262,7 @@
             },
             {
               "title": "The definition",
-              "body": "A sequence $(v_n)$ in $V$ is **Cauchy** if for every $\\varepsilon > 0$ there is an $N$ such that $\\|v_n - v_m\\| < \\varepsilon$ for all $n, m \\ge N$.\n\nA **Hilbert space** is an inner product space in which every Cauchy sequence converges, in this norm, to an element of the space.\n\n**Example.** $\\mathbb{C}^k$ with $\\langle u, v \\rangle = \\sum_{j=1}^k u_j \\overline{v_j}$ is a Hilbert space. Each coordinate of a Cauchy sequence is a Cauchy sequence in $\\mathbb{C}$, so it converges, because $\\mathbb{C}$ is complete. Convergence in all $k$ coordinates gives convergence in the norm."
+              "body": "A sequence $(v_n)$ in $V$ is **Cauchy** if for every $\\varepsilon > 0$ there is an $N$ such that $\\|v_n - v_m\\| < \\varepsilon$ for all $n, m \\ge N$. In $\\mathbb{C}$, the sequence $(-1)^n$ is not Cauchy, because neighbours stay $2$ apart.\n\nIt **converges** in $V$ if some $v \\in V$ satisfies $\\|v_n - v\\| \\to 0$. In $\\mathbb{C}$, the sequence $1, 2, 3, \\dots$ does not converge, because its terms leave every bounded set.\n\nA space is **complete** if every Cauchy sequence in it converges in it. A **Hilbert space** is a complete inner product space.\n\n**Example.** $\\mathbb{C}^k$ with $\\langle u, v \\rangle = \\sum_{j=1}^k u_j \\overline{v_j}$ is a Hilbert space. Each coordinate of a Cauchy sequence is a Cauchy sequence in $\\mathbb{C}$, so it converges, because $\\mathbb{C}$ is complete (stated without proof, because it is a theorem of real analysis). Convergence in all $k$ coordinates gives convergence in the norm."
             },
             {
               "title": "A non-example",
@@ -406,7 +406,7 @@
           "cards": [
             {
               "title": "The question",
-              "body": "Let $H$ be a Hilbert space, $M \\subseteq H$ a closed subspace and $x \\in H$. The **distance** from $x$ to $M$ is\n\n$$d = \\inf_{m \\in M} \\|x - m\\|.$$\n\nThe infimum exists, because these numbers are at least $0$. A **nearest point** is a $p \\in M$ with $\\|x - p\\| = d$. The infimum alone does not give one: it may not be attained."
+              "body": "Let $H$ be a Hilbert space and $x \\in H$. Let $M \\subseteq H$ be a **closed** subspace: when a sequence in $M$ converges in $H$, its limit lies in $M$. The last card has a subspace that is not closed. The **distance** from $x$ to $M$ is\n\n$$d = \\inf_{m \\in M} \\|x - m\\|.$$\n\nThe infimum exists, because these numbers are at least $0$. A **nearest point** is a $p \\in M$ with $\\|x - p\\| = d$. The infimum alone does not give one: it may not be attained."
             },
             {
               "title": "The parallelogram law",

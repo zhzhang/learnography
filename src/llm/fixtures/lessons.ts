@@ -46,7 +46,14 @@ const findByConcept = (title: string) =>
 
 export const findPlan = (title: string) => {
   const concept = findByConcept(title);
-  return concept && { objectives: concept.lessons.map((l) => l.objective) };
+  return (
+    concept && {
+      essentials: concept.lessons.map((l) => l.objective),
+      whyNotFewer:
+        concept.lessons.length > 1 ? "Each proof fills a lesson." : "",
+      objectives: concept.lessons.map((l) => l.objective),
+    }
+  );
 };
 
 export const findCards = (objective: string) =>
@@ -54,9 +61,20 @@ export const findCards = (objective: string) =>
     .flatMap(({ lessons }) => lessons)
     .find((lesson) => lesson.objective === objective)?.cards;
 
+/** Adds the designs that a model writes. */
+const withDesigns = (exercises: Exercise[]): TaskOutput<"writeExercises"> => ({
+  designs: exercises.map(({ key, rubric }) => ({
+    key,
+    nearest: "",
+    difference: "",
+    skills: rubric.map(({ criterion }) => criterion),
+  })),
+  exercises,
+});
+
 export function findExercises(
   input: TaskInput<"writeExercises">,
-): { exercises: Exercise[] } | undefined {
+): TaskOutput<"writeExercises"> | undefined {
   const concept = findByConcept(input.concept.title);
   if (input.replace.length > 0) {
     return undefined;
@@ -69,16 +87,32 @@ export function findExercises(
         ...toExercise(exercise),
         difficulty: input.difficulty ?? exercise.difficulty,
       }));
-    return unused.length === input.practice ? { exercises: unused } : undefined;
+    return unused.length === input.practice ? withDesigns(unused) : undefined;
   }
   const lesson = concept?.lessons.find((l) => l.objective === input.objective);
-  return lesson && { exercises: lesson.exercises.map(toExercise) };
+  return lesson && withDesigns(lesson.exercises.map(toExercise));
 }
 
-/** Agrees with every saved exercise. */
-export const solve = (
-  exercises: TaskInput<"verifyLesson">["exercises"],
-): TaskOutput<"verifyLesson"> => ({
+/** Agrees with every saved exercise and finds no gap in any card. */
+export const solve = ({
+  cards,
+  exercises,
+}: TaskInput<"verifyLesson">): TaskOutput<"verifyLesson"> => ({
+  checklist: {
+    terms: cards.map(({ title }, card) => ({
+      term: title,
+      card,
+      status: "notation",
+      failingCase: null,
+      evidence: "",
+    })),
+    claims: cards.map(({ title }, card) => ({
+      claim: title,
+      card,
+      status: "proved",
+      evidence: "",
+    })),
+  },
   cardErrors: [],
   solutions: exercises.map(({ key, prompt }) => {
     const answerKey = savedExercises.find((e) => e.prompt === prompt)?.answerKey;
@@ -88,6 +122,7 @@ export const solve = (
       correctOption: answerKey?.correctOption ?? null,
       numericValue: answerKey?.numericValue ?? null,
       problem: answerKey ? null : "This exercise has no saved solution.",
+      weakness: null,
     };
   }),
 });

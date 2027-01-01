@@ -28,10 +28,21 @@ export class LlmOutputError extends Error {
   }
 }
 
-/** For tests: replaces the configured model and the `llm_calls` insert. */
+/** The caller stopped the task before its retry. */
+export class TaskStoppedError extends Error {
+  constructor(task: TaskName) {
+    super(`${task} was stopped before its retry.`);
+    this.name = "TaskStoppedError";
+  }
+}
+
 type Overrides = {
+  /** For tests: replaces the configured model. */
   model?: LanguageModel;
+  /** Replaces the `llm_calls` insert. */
   logCall?: (record: LlmCallRecord) => Promise<void>;
+  /** Runs before the second call to the model. False stops the task. */
+  beforeRetry?: () => Promise<boolean>;
 };
 
 type CallResult<Output> =
@@ -56,7 +67,11 @@ export async function runTask<N extends TaskName>(
   const parsedInput = definition.input.parse(input);
 
   if (readMode() === "fixture") {
-    const output = definition.output.parse(fixtures[task](parsedInput));
+    const output = tidy(
+      definition,
+      definition.output.parse(fixtures[task](parsedInput)),
+      parsedInput,
+    );
     const issues = findIssues(definition, output, parsedInput);
     if (issues.length > 0) {
       throw new LlmOutputError(task, "fixture", issues);
@@ -85,6 +100,9 @@ export async function runTask<N extends TaskName>(
     if (!result.retry || call === MAX_CALLS) {
       throw new LlmOutputError(task, id, result.issues);
     }
+    if (overrides.beforeRetry && !(await overrides.beforeRetry())) {
+      throw new TaskStoppedError(task);
+    }
     if (result.text) {
       messages.push(
         { role: "assistant", content: result.text },
@@ -104,6 +122,9 @@ function readMode(): "live" | "fixture" {
   }
   return mode;
 }
+
+const tidy = <I, O>(definition: TaskDefinition<I, O>, output: O, input: I): O =>
+  definition.tidy?.(output, input) ?? output;
 
 function findIssues<I, O>(
   definition: TaskDefinition<I, O>,
@@ -164,7 +185,7 @@ async function callModel<I, O>(
       return stopped;
     }
 
-    const output = result.output as O;
+    const output = tidy(definition, result.output as O, input);
     const issues = findIssues(definition, output, input);
     await log(result.usage, issues.length > 0 ? issues.join("; ") : null);
     return issues.length > 0

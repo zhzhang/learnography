@@ -1,6 +1,9 @@
 import type { LessonCards } from "../llm/tasks/write-cards";
 
-/** A generation stage without progress for this long has failed. */
+/**
+ * A generation has failed when one model call takes longer than this. Every call
+ * restarts the clock, also the second call of a task whose output was rejected.
+ */
 export const STALL_MS = 3 * 60_000;
 
 export type LessonStatus =

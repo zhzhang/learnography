@@ -7,6 +7,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import { MockLanguageModelV4 } from "ai/test";
 import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { listAddedExercises } from "@/db/queries/exercises";
@@ -16,6 +17,7 @@ import {
   finishLesson,
   getLesson,
   getLessonSession,
+  type LessonJob,
   listCoreLessons,
   listLessonSummaries,
   refreshLessonStatus,
@@ -203,6 +205,110 @@ describe.skipIf(!server)("lessons and grading, on Postgres", () => {
       expect(statuses.length).toBeGreaterThan(2);
       expect(statuses).not.toContain("failed");
       expect((await getLesson(db, job!.lesson.id))?.status).toBe("ready");
+    });
+
+    describe("a model call that is rejected", () => {
+      const SLOW = 107_000;
+
+      /**
+       * Generates a lesson whose first verification is unusable. Only that task
+       * goes through the live path, with a fake model that takes 107 seconds.
+       */
+      async function generateWithSlowRetry(
+        afterCall: (calls: number, job: LessonJob, now: Date) => Promise<void>,
+      ) {
+        const conceptId = await addConcept("Hilbert Space");
+        let time = T0;
+        const now = () => time;
+        const { job } = (await startNextLesson(conceptId, { db, now }))!;
+        let calls = 0;
+        const run: typeof runTask = async (task, input, options) => {
+          const output = await runTask(task, input);
+          if (task !== "verifyLesson") {
+            return output;
+          }
+          const model = new MockLanguageModelV4({
+            doGenerate: async () => {
+              calls += 1;
+              time = new Date(time.getTime() + SLOW);
+              await afterCall(calls, job!, time);
+              const text = calls === 1 ? "{}" : JSON.stringify(output);
+              return {
+                content: [{ type: "text", text }],
+                finishReason: { unified: "stop", raw: undefined },
+                usage: {
+                  inputTokens: {
+                    total: 1,
+                    noCache: 1,
+                    cacheRead: undefined,
+                    cacheWrite: undefined,
+                  },
+                  outputTokens: { total: 1, text: 1, reasoning: undefined },
+                },
+                warnings: [],
+              };
+            },
+          });
+          process.env.LLM_MODE = "live";
+          try {
+            return await runTask(task, input, {
+              ...options,
+              model,
+              logCall: async () => {},
+            });
+          } finally {
+            process.env.LLM_MODE = "fixture";
+          }
+        };
+        await generateLesson(job!, { db, run, now });
+        return { id: job!.lesson.id, calls };
+      }
+
+      test("gets its own 3 minutes for the second call", async () => {
+        const statuses: unknown[] = [];
+        const { id, calls } = await generateWithSlowRetry(
+          async (_calls, job, now) => {
+            statuses.push(await refreshLessonStatus(db, job.lesson.id, now));
+          },
+        );
+        // 214 seconds in total, which is more than the limit for one call.
+        expect(2 * SLOW).toBeGreaterThan(STALL_MS);
+        expect(calls).toBe(2);
+        expect(statuses).toEqual(["cards_ready", "cards_ready"]);
+        expect((await getLesson(db, id))?.status).toBe("ready");
+      });
+
+      test("is not called again when a retry has replaced the job", async () => {
+        let replacement: LessonJob | null = null;
+        const { id, calls } = await generateWithSlowRetry(
+          async (_calls, job, now) => {
+            const stalled = new Date(now.getTime() + STALL_MS);
+            replacement = await claimLesson(db, job.lesson.id, stalled);
+          },
+        );
+        expect(replacement).not.toBeNull();
+        expect(calls).toBe(1);
+        const lesson = await getLesson(db, id);
+        expect(lesson?.status).toBe("cards_ready");
+        expect(lesson?.generationStartedAt).toEqual(replacement!.startedAt);
+        expect(await db.select().from(exercises)).toHaveLength(0);
+      });
+
+      test("a late second call cannot save after a retry", async () => {
+        let replacement: LessonJob | null = null;
+        const { id } = await generateWithSlowRetry(async (calls, job, now) => {
+          if (calls === 2) {
+            const stalled = new Date(now.getTime() + STALL_MS);
+            replacement = await claimLesson(db, job.lesson.id, stalled);
+          }
+        });
+        expect(replacement).not.toBeNull();
+        expect((await getLesson(db, id))?.status).toBe("cards_ready");
+        expect(await db.select().from(exercises)).toHaveLength(0);
+        await generateLesson(replacement!, { db });
+        expect((await getLesson(db, id))?.status).toBe("ready");
+        expect(await db.select().from(exercises)).toHaveLength(4);
+      });
     });
 
     test("a retry keeps the cards that were saved", async () => {

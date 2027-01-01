@@ -2,12 +2,12 @@ import { z } from "zod";
 import {
   asJson,
   conceptContext,
+  countWords,
   defineTask,
   FORMAT_RULES,
+  MAX_LESSON_WORDS,
   RIGOR_RULES,
 } from "./shared";
-
-const MAX_WORDS = 700;
 
 const lessonCards = z.object({
   hook: z.string().min(1).describe("Why this matters, in 2 or 3 sentences."),
@@ -22,14 +22,6 @@ const lessonCards = z.object({
     .describe("One sentence on the next lesson, or null when there is none."),
 });
 export type LessonCards = z.infer<typeof lessonCards>;
-
-/** Counts each formula as one word. */
-function countWords(text: string): number {
-  return text
-    .replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$/g, " formula ")
-    .split(/\s+/)
-    .filter(Boolean).length;
-}
 
 export const writeCards = defineTask({
   role: "teacher",
@@ -47,11 +39,14 @@ export const writeCards = defineTask({
 
 - Teach only the given objective.
 - Write a hook, then 3 to 5 short cards, a recap, and a preview of the next lesson. Each card makes one point.
-- Aim for 550 words in total and never exceed ${MAX_WORDS}.
+- Aim for 550 words in total and never exceed ${MAX_LESSON_WORDS}.
+- Introduce as few definitions as the objective allows, because each one also needs a failing case. When space is short, leave out an extra example before you leave out a definition, a hypothesis, a label or a failing case.
 - Build on the earlier objectives instead of repeating them.
 - Do not include exercises or questions to answer. They are written separately.
 
 ${RIGOR_RULES}
+
+Before you answer, go through your draft once for each rigor rule. List for yourself every term, every definition and every fact that a proof uses, and fix what is missing.
 
 ${FORMAT_RULES}`,
   prompt: ({ gap, ...lesson }) =>
@@ -64,8 +59,8 @@ ${FORMAT_RULES}`,
       nextPreview ?? "",
     ].join(" ");
     const words = countWords(text);
-    return words > MAX_WORDS
-      ? [`The lesson has ${words} words. The limit is ${MAX_WORDS}.`]
+    return words > MAX_LESSON_WORDS
+      ? [`The lesson has ${words} words. The limit is ${MAX_LESSON_WORDS}.`]
       : [];
   },
 });

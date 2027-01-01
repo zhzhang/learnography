@@ -365,7 +365,8 @@ function CorrectionNotice({
       className="flex flex-col gap-3 rounded-lg bg-sky-50 p-4 text-sm dark:bg-sky-950/40"
     >
       <p className="font-medium">
-        The check found a mistake in something you have read. It is corrected.
+        The check found a mistake or a gap in something you have read. It is
+        fixed now.
       </p>
       <ul className="flex flex-col gap-2">
         {missed.map(({ section, problem }, i) => (

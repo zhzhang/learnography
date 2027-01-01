@@ -1,4 +1,5 @@
 import { isCodeGraded, isWithin } from "../domain/grading";
+import { countWords, MAX_LESSON_WORDS } from "../llm/tasks/shared";
 import {
   applyCorrections,
   type StoredCards,
@@ -84,7 +85,9 @@ async function findMismatch(
 /**
  * Writes exercises and has the verifier check them, together with the cards. An
  * exercise whose answer key the verifier disagrees with is written again once,
- * then dropped. `onProgress` runs between model calls, and false stops the work.
+ * then dropped. One that is correct but weak is also written again once, and the
+ * first version stays when the second is wrong. `onProgress` runs between model
+ * calls, and false stops the work.
  */
 export async function writeVerifiedExercises(
   { cards: original, ...request }: Request,
@@ -94,6 +97,7 @@ export async function writeVerifiedExercises(
   let cards = original;
   let replace: RejectedExercise[] = [];
   const exercises: Exercise[] = [];
+  const weak = new Map<string, Exercise>();
 
   for (let round = 1; round <= MAX_ROUNDS; round += 1) {
     const { exercises: written } = await run("writeExercises", {
@@ -109,19 +113,18 @@ export async function writeVerifiedExercises(
       concept: request.concept,
       cards: cards ? toSections(cards) : [],
       exercises: written.map(toPrompt),
+      maxWords: MAX_LESSON_WORDS - countWords(cards?.nextPreview ?? ""),
     });
     if (!(await onProgress())) {
       return null;
     }
     cards = cards && applyCorrections(cards, cardErrors);
 
-    const problems = await Promise.all(
+    const solutionOf = ({ key }: Exercise) =>
+      solutions.find((solution) => solution.key === key)!;
+    const mismatches = await Promise.all(
       written.map((exercise) =>
-        findMismatch(
-          exercise,
-          solutions.find(({ key }) => key === exercise.key)!,
-          run,
-        ),
+        findMismatch(exercise, solutionOf(exercise), run),
       ),
     );
     if (!(await onProgress())) {
@@ -130,9 +133,19 @@ export async function writeVerifiedExercises(
     replace = [];
     for (const [i, exercise] of written.entries()) {
       const { key, kind, prompt, afterCard } = exercise;
-      const problem = problems[i];
-      if (problem === null) {
+      const mismatch = mismatches[i];
+      const weakness = solutionOf(exercise).weakness;
+      if (mismatch === null && (weakness === null || round === MAX_ROUNDS)) {
         exercises.push(exercise);
+        continue;
+      }
+      if (mismatch === null) {
+        weak.set(key, exercise);
+      }
+      const problem = mismatch ?? weakness!;
+      const first = weak.get(key);
+      if (round === MAX_ROUNDS && first) {
+        exercises.push(first);
       } else {
         console.warn(`The verifier rejected exercise "${key}": ${problem}`);
         replace.push({ key, kind, prompt, afterCard, problem });

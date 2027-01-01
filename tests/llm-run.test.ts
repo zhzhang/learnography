@@ -1,11 +1,19 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LlmCallRecord } from "@/db/queries/llm-calls";
 import { MissingFixtureError } from "@/llm/fixtures";
 import expandGraphCases from "@/llm/fixtures/expand-graph.json";
 import saved from "@/llm/fixtures/lessons.json";
 import resolveSeedCases from "@/llm/fixtures/resolve-seed.json";
-import { LlmOutputError, runTask } from "@/llm/run";
+import { LlmOutputError, runTask, TaskStoppedError } from "@/llm/run";
 import { validateOutput } from "@/llm/validate";
 import type { Exercise } from "@/llm/tasks/write-exercises";
 
@@ -111,6 +119,55 @@ describe("runTask, live", () => {
     const error = await runTask("checkFast", {}, overrides).catch((e) => e);
     expect(error).toBeInstanceOf(LlmOutputError);
     expect(logged).toHaveLength(2);
+  });
+
+  test("asks before the second call, and only then", async () => {
+    const first = setup({ text: GOOD });
+    const beforeRetry = mock(async () => true);
+    await runTask("checkFast", {}, { ...first.overrides, beforeRetry });
+    expect(beforeRetry).not.toHaveBeenCalled();
+
+    const second = setup({ text: WRONG_TYPE }, { text: GOOD });
+    await runTask("checkFast", {}, { ...second.overrides, beforeRetry });
+    expect(beforeRetry).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not pay for a second call that the caller stops", async () => {
+    const { overrides, model } = setup({ text: WRONG_TYPE }, { text: GOOD });
+    const error = await runTask(
+      "checkFast",
+      {},
+      { ...overrides, beforeRetry: async () => false },
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TaskStoppedError);
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  test("protects quoted Typst before it checks the formulas", async () => {
+    const answer = "So $x in H$ and $#h(1em) y$.";
+    const { overrides, logged } = setup({
+      text: JSON.stringify({
+        items: [
+          { rubricId: "r1", evidence: `You wrote: ${answer}`, met: true },
+        ],
+        feedback: "Good: $x \\in H$.",
+      }),
+    });
+    const grade = await runTask(
+      "gradeAnswer",
+      {
+        exercise: { key: "k", kind: "proof", prompt: "p", options: null },
+        solution: "s",
+        rubric: [{ id: "r1", criterion: "c", points: 1 }],
+        answer,
+      },
+      overrides,
+    );
+    expect(grade.items[0].evidence).toBe(
+      "You wrote: So `$x in H$` and `$#h(1em) y$`.",
+    );
+    expect(grade.feedback).toBe("Good: $x \\in H$.");
+    expect(logged).toHaveLength(1);
   });
 
   test("retries a provider enforcement error without the failed turn", async () => {
@@ -222,6 +279,7 @@ describe("runTask, fixture", () => {
       concept,
       cards,
       exercises: exercises.map(publicPart),
+      maxWords: 700,
     });
     expect(verified.solutions).toHaveLength(exercises.length);
 
@@ -314,6 +372,7 @@ describe("runTask, fixture", () => {
       concept,
       cards: [],
       exercises,
+      maxWords: 700,
     }).catch((e) => e);
     expect(error.message).toContain("answerKey");
   });

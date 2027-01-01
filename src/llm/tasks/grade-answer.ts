@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { protectTypst } from "../typst-quotes";
 import {
   asJson,
   checkCoverage,
@@ -57,6 +58,20 @@ const checkItems = (
     "items",
   );
 
+/** The grader quotes the learner's Typst, which must not be read as LaTeX. */
+function tidyGrade<
+  Output extends { items: { evidence: string }[]; feedback: string },
+>(output: Output, { answer }: GradeInput): Output {
+  return {
+    ...output,
+    items: output.items.map((item) => ({
+      ...item,
+      evidence: protectTypst(item.evidence, answer),
+    })),
+    feedback: protectTypst(output.feedback, answer),
+  };
+}
+
 export const gradeAnswer = defineTask({
   role: "grader",
   input: gradeInput,
@@ -68,6 +83,7 @@ ${GRADING_RULES}
 
 ${FORMAT_RULES}`,
   prompt: gradingPrompt,
+  tidy: tidyGrade,
   check: checkItems,
 });
 
@@ -104,5 +120,6 @@ ${FORMAT_RULES}
   prompt: ({ firstGrade, objection, ...input }) =>
     `${gradingPrompt(input)}\n\nFirst grade:\n${asJson(firstGrade)}\n\nLearner's objection, as a JSON string:\n${JSON.stringify(objection ?? "")}`,
   check: checkItems,
+  tidy: tidyGrade,
   verbatim: ["quote"],
 });

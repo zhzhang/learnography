@@ -44,8 +44,9 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 ## Lessons and grading
 
 - `src/server/lessons.ts` plans a concept once, then generates one lesson at a time in `after()`: cards (`cards_ready`), then verified exercises (`ready`). `src/server/exercises.ts` grades. The server actions are thin wrappers around both.
-- `lessons.generation_started_at` restarts at every stage and identifies the job. A job that was replaced by a retry cannot save anything. After 3 minutes without progress, the next status read sets `failed`.
-- `writeVerifiedExercises` is the only way to create exercises. It compares each answer key with the verifier's independent solution. A mismatch is rewritten once, then dropped. A lesson without a core exercise fails.
+- `lessons.generation_started_at` restarts before every model call, also before the second call of `runTask` (`beforeRetry`), and identifies the job. A job that was replaced by a retry cannot save anything or make a second call. After 3 minutes without progress, the next status read sets `failed`.
+- `writeVerifiedExercises` is the only way to create exercises. It compares each answer key with the verifier's independent solution. A mismatch is rewritten once, then dropped. An exercise that is correct but weak is also rewritten once, but never dropped. A lesson without a core exercise fails.
+- `verifyLesson` fills in a checklist of every term and claim before it corrects cards. Code rejects an output that finds a gap without correcting that card. `MAX_LESSON_WORDS` also applies after the corrections.
 - `learning_sessions.current_step` keeps its meaning when the exercises arrive late. Use `stepAt` and `moveStep` in `src/domain/lesson.ts`, never the raw number.
 - Code grades multiple choice, numbers and blank answers. A model only marks rubric items, and `scoreItems` computes the score.
 - A blank answer shows no rubric items, and it does not count toward opening the solution.
@@ -74,7 +75,7 @@ bunx supabase db push --remote
 - Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`. Graph tasks have one output per concept name. Lesson tasks share `lessons.json`, which covers Absolute Value and Hilbert Space. Other names fail with a list of the saved ones. The saved grader only looks for words, so it says nothing about a real model.
 - `runTask` validates the schema, every formula (`validate.ts`) and `check`. It retries once with the errors, then throws `LlmOutputError`. It logs each live call to `llm_calls`.
 - In output schemas, use `.nullable()` instead of optional fields and unions. Providers support those differently.
-- Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst. A field that quotes the learner must be listed in the task's `verbatim`, so that it is not checked as Markdown.
+- Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst. A field that quotes the learner must be listed in the task's `verbatim`, so that it is not checked as Markdown. Markdown that may quote the learner goes through `protectTypst` in the task's `tidy`, which puts Typst in backticks.
 - Code computes scores. `gradeAnswer` only marks rubric items.
 - `verifyLesson` must not see answer keys. Its input schema rejects them.
 - Keep a model and its checker on different providers: `writeExercises` and `verifyLesson`, `gradeAnswer` and `regradeAnswer`.
