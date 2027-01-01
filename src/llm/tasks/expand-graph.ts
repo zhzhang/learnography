@@ -30,6 +30,7 @@ export const expandGraph = defineTask({
   instructions: `You find the direct prerequisites of a STEM concept for a knowledge graph.
 
 - A direct prerequisite is needed to state the concept or to follow its central argument. Leave out prerequisites of prerequisites.
+- Never return the concept itself or a concept that builds on it.
 - Choose concepts that can each be taught in 1 to 6 ten-minute lessons, not whole courses.
 - When a listed concept is the same idea, even under another name, use its id. Propose a new concept only when none matches.
 

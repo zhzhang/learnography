@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { diagnoseGap } from "@/llm/tasks/diagnose-gap";
 import { expandGraph } from "@/llm/tasks/expand-graph";
 import { gradeAnswer } from "@/llm/tasks/grade-answer";
+import { resolveSeed } from "@/llm/tasks/resolve-seed";
 import { writeCards } from "@/llm/tasks/write-cards";
 import { type Exercise, writeExercises } from "@/llm/tasks/write-exercises";
 
@@ -27,6 +28,20 @@ describe("expandGraph", () => {
   ])("rejects %s", (_name, prerequisites) => {
     expect(expandGraph.check!({ prerequisites }, input)).toHaveLength(1);
   });
+});
+
+test("resolveSeed needs distinct titles to choose from", () => {
+  const candidate = (title: string) => ({
+    title,
+    aliases: [],
+    summary: "s",
+    level: "undergrad" as const,
+    domain: "d",
+  });
+  const check = (...titles: string[]) =>
+    resolveSeed.check!({ candidates: titles.map(candidate) }, { seed: "kernel" });
+  expect(check("Kernel (algebra)", "Kernel (computing)")).toEqual([]);
+  expect(check("Kernel", "kernel")).toHaveLength(1);
 });
 
 test("writeCards limits the words and counts a formula as one", () => {

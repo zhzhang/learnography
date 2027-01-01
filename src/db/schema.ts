@@ -18,7 +18,11 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { EXERCISE_KINDS, LEVELS } from "../domain/constants";
+import {
+  EXERCISE_KINDS,
+  LEARNER_CONCEPT_STATES,
+  LEVELS,
+} from "../domain/constants";
 import type { AnswerKey, RubricItem } from "../llm/tasks/shared";
 import type { LessonCards } from "../llm/tasks/write-cards";
 import type { Grade } from "../llm/tasks/grade-answer";
@@ -28,12 +32,10 @@ import type { Diagnosis } from "../llm/tasks/diagnose-gap";
 // Data API. The server connects as the table owner, which bypasses RLS.
 
 export const levelEnum = pgEnum("level", LEVELS);
-export const learnerConceptState = pgEnum("learner_concept_state", [
-  "unknown",
-  "learning",
-  "known",
-  "mastered",
-]);
+export const learnerConceptState = pgEnum(
+  "learner_concept_state",
+  LEARNER_CONCEPT_STATES,
+);
 export const goalStatus = pgEnum("goal_status", [
   "active",
   "completed",
