@@ -136,10 +136,18 @@ describe("runTask, live", () => {
     const { model } = setup({ text: GOOD });
     const output = await runTask("checkFast", {}, {
       model,
-      logCall: () => Promise.reject(new Error("no database")),
+      logCall: () =>
+        Promise.reject(
+          new Error("Failed query", {
+            cause: Object.assign(new Error("refused"), { code: "ECONNREFUSED" }),
+          }),
+        ),
     });
     expect(output.product).toBe(42);
-    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("checkFast"),
+      "ECONNREFUSED refused",
+    );
     warn.mockRestore();
   });
 });

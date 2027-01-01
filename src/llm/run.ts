@@ -143,7 +143,10 @@ async function callModel<I, O>(
       });
     } catch (cause) {
       // Losing a log row is better than losing a paid response.
-      console.error(`Could not log the ${task} call to llm_calls:`, describe(cause));
+      console.error(
+        `Could not log the ${task} call to llm_calls:`,
+        describeRootCause(cause),
+      );
     }
   };
 
@@ -197,6 +200,16 @@ function stoppedEarly(reason: FinishReason, rawReason?: string) {
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** Drizzle's own message only repeats the query. The reason is in `cause`. */
+function describeRootCause(error: unknown): string {
+  let root = error;
+  while (root instanceof Error && root.cause instanceof Error) {
+    root = root.cause;
+  }
+  const code = root instanceof Error && "code" in root ? `${root.code} ` : "";
+  return `${code}${describe(root)}`.trim();
 }
 
 function describeSchemaError(error: NoObjectGeneratedError): string[] {
