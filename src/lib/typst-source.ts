@@ -63,24 +63,34 @@ export function fromStoredAnswer(
   return { mode: "proof", text: answer };
 }
 
+/** Used when the preview box has not been measured yet. */
+export const DEFAULT_PROOF_WIDTH_PX = 700;
+/** Narrower than this, a proof would wrap into an unreadable column. */
+export const MIN_PROOF_WIDTH_PX = 160;
+
 // One line, so that compiler line numbers are off by exactly PREAMBLE_LINES.
-const PREAMBLE: Record<MathInputMode, string> = {
-  formula:
-    "#set page(width: auto, height: auto, margin: 8pt); #set text(size: 18pt)",
-  proof:
-    "#set page(width: 700pt, height: auto, margin: 8pt); #set text(size: 16pt)",
-};
+// typst.ts writes page points as SVG pixels, so 18pt text is 18px on screen
+// when the image is shown at its own size, matching the lesson body. The proof
+// page matches the preview box so the text wraps there instead of shrinking.
+function previewPreamble(mode: MathInputMode, widthPx: number): string {
+  if (mode === "formula") {
+    return "#set page(width: auto, height: auto, margin: 8pt); #set text(size: 18pt)";
+  }
+  const width = Math.max(MIN_PROOF_WIDTH_PX, Math.round(widthPx));
+  return `#set page(width: ${width}pt, height: auto, margin: 8pt); #set text(size: 18pt)`;
+}
 export const PREAMBLE_LINES = 1;
 
 /** The source with page setup, or null when there is nothing to compile. */
 export function toPreviewSource(
   mode: MathInputMode,
   value: string,
+  widthPx: number = DEFAULT_PROOF_WIDTH_PX,
 ): string | null {
   if (!value.trim()) {
     return null;
   }
-  return `${PREAMBLE[mode]}\n${toTypstSource(mode, value)}`;
+  return `${previewPreamble(mode, widthPx)}\n${toTypstSource(mode, value)}`;
 }
 
 function isInsideMath(before: string): boolean {
