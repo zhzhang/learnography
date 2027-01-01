@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { checkRole } from "./check-role";
 import { diagnoseGap } from "./diagnose-gap";
 import { expandGraph } from "./expand-graph";
-import { gradeAnswer } from "./grade-answer";
+import { gradeAnswer, regradeAnswer } from "./grade-answer";
 import { planLessons } from "./plan-lessons";
 import { resolveSeed } from "./resolve-seed";
 import { verifyLesson } from "./verify-lesson";
@@ -17,6 +17,7 @@ export const tasks = {
   writeExercises,
   verifyLesson,
   gradeAnswer,
+  regradeAnswer,
   diagnoseGap,
   checkTeacher: checkRole("teacher"),
   checkGrader: checkRole("grader"),

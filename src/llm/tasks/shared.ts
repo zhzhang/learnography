@@ -8,8 +8,12 @@ export type TaskDefinition<Input, Output> = {
   output: z.ZodType<Output>;
   instructions: string;
   prompt: (input: Input) => string;
+  /** Repairs the output in code, before it is checked. */
+  tidy?: (output: Output, input: Input) => Output;
   /** Rules that the schema cannot express. Returns one message per problem. */
   check?: (output: Output, input: Input) => string[];
+  /** Output fields that copy the learner's Typst, so they are not Markdown. */
+  verbatim?: string[];
 };
 
 /** Infers the input and output types of a task from its schemas. */
@@ -120,14 +124,28 @@ export type ExercisePrompt = z.infer<typeof exercisePrompt>;
 
 export const FORMAT_RULES = `Format:
 - Write Markdown. Put inline math in $...$ and display math in $$...$$, as LaTeX that KaTeX can render. Do not use \\( \\) or \\[ \\].
+- Write absolute values and norms as \\lvert x \\rvert and \\lVert x \\rVert, because a minus sign after a plain | gets the wrong spacing.
 - Keep each inline formula on one line. Write a literal dollar sign as \\$.
 - Put Typst code or a quotation of the learner's raw answer in backticks.`;
 
 export const RIGOR_RULES = `Rigor:
 - State every definition with all its hypotheses, and define every symbol before you use it.
-- Prove each theorem, or label it "stated without proof" and give the reason.
-- Label intuition as intuition.
-- Give a non-example or a failing case for each definition.`;
+- Define every technical term before you use it. This includes a word from a prerequisite that a definition, theorem or proof here depends on, a second word for the same property, and an informal name for an object. Half a sentence is enough.
+- Give a non-example or a failing case for each definition. This includes the definition of a type of convergence, and of a set or space that is given by a condition. One clause is enough.
+- Prove each theorem, or label it "stated without proof" and give the reason. Do the same for each fact that a proof relies on. That a fact is well known is no reason to leave out the label. Only a step that the learner can check in one line needs neither.
+- Every sentence must be true as it is written, also in the introduction, the intuition and the recap. When something holds only under a condition, name the condition.
+- Label intuition as intuition.`;
+
+/** The limit for the exposition of a lesson, also after corrections. */
+export const MAX_LESSON_WORDS = 700;
+
+/** Counts each formula as one word. */
+export function countWords(text: string): number {
+  return text
+    .replace(/\$\$[\s\S]*?\$\$|\$[^$]*\$/g, " formula ")
+    .split(/\s+/)
+    .filter(Boolean).length;
+}
 
 export function asJson(value: unknown): string {
   return JSON.stringify(value, null, 2);

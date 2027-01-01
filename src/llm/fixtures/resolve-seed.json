@@ -72,5 +72,23 @@
         }
       ]
     }
+  },
+  {
+    "for": [
+      "Absolute Value"
+    ],
+    "output": {
+      "candidates": [
+        {
+          "title": "Absolute Value",
+          "aliases": [
+            "modulus of a real number"
+          ],
+          "summary": "The distance $|x|$ of a real number $x$ from zero.",
+          "level": "middle",
+          "domain": "arithmetic"
+        }
+      ]
+    }
   }
 ]

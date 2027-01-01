@@ -1,10 +1,20 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { MockLanguageModelV4 } from "ai/test";
 import type { LlmCallRecord } from "@/db/queries/llm-calls";
 import { MissingFixtureError } from "@/llm/fixtures";
 import expandGraphCases from "@/llm/fixtures/expand-graph.json";
+import saved from "@/llm/fixtures/lessons.json";
 import resolveSeedCases from "@/llm/fixtures/resolve-seed.json";
-import { LlmOutputError, runTask } from "@/llm/run";
+import { LlmOutputError, runTask, TaskStoppedError } from "@/llm/run";
+import { validateOutput } from "@/llm/validate";
 import type { Exercise } from "@/llm/tasks/write-exercises";
 
 const originalMode = process.env.LLM_MODE;
@@ -111,6 +121,55 @@ describe("runTask, live", () => {
     expect(logged).toHaveLength(2);
   });
 
+  test("asks before the second call, and only then", async () => {
+    const first = setup({ text: GOOD });
+    const beforeRetry = mock(async () => true);
+    await runTask("checkFast", {}, { ...first.overrides, beforeRetry });
+    expect(beforeRetry).not.toHaveBeenCalled();
+
+    const second = setup({ text: WRONG_TYPE }, { text: GOOD });
+    await runTask("checkFast", {}, { ...second.overrides, beforeRetry });
+    expect(beforeRetry).toHaveBeenCalledTimes(1);
+  });
+
+  test("does not pay for a second call that the caller stops", async () => {
+    const { overrides, model } = setup({ text: WRONG_TYPE }, { text: GOOD });
+    const error = await runTask(
+      "checkFast",
+      {},
+      { ...overrides, beforeRetry: async () => false },
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(TaskStoppedError);
+    expect(model.doGenerateCalls).toHaveLength(1);
+  });
+
+  test("protects quoted Typst before it checks the formulas", async () => {
+    const answer = "So $x in H$ and $#h(1em) y$.";
+    const { overrides, logged } = setup({
+      text: JSON.stringify({
+        items: [
+          { rubricId: "r1", evidence: `You wrote: ${answer}`, met: true },
+        ],
+        feedback: "Good: $x \\in H$.",
+      }),
+    });
+    const grade = await runTask(
+      "gradeAnswer",
+      {
+        exercise: { key: "k", kind: "proof", prompt: "p", options: null },
+        solution: "s",
+        rubric: [{ id: "r1", criterion: "c", points: 1 }],
+        answer,
+      },
+      overrides,
+    );
+    expect(grade.items[0].evidence).toBe(
+      "You wrote: So `$x in H$` and `$#h(1em) y$`.",
+    );
+    expect(grade.feedback).toBe("Good: $x \\in H$.");
+    expect(logged).toHaveLength(1);
+  });
+
   test("retries a provider enforcement error without the failed turn", async () => {
     const { model, overrides } = setup(
       { text: "{", finish: "error" },
@@ -172,6 +231,16 @@ describe("runTask, fixture", () => {
     process.env.LLM_MODE = "fixture";
   });
 
+  const request = {
+    quickChecks: 3,
+    core: 1,
+    practice: 0,
+    difficulty: null,
+    focus: null,
+    avoid: [],
+    replace: [],
+  };
+
   const publicPart = ({ key, kind, prompt, options }: Exercise) => ({
     key,
     kind,
@@ -204,13 +273,13 @@ describe("runTask, fixture", () => {
       concept,
       objective: plan.objectives[0],
       cards,
-      request: "2 quick checks and 1 core exercise",
-      avoid: [],
+      ...request,
     });
     const verified = await runTask("verifyLesson", {
       concept,
       cards,
       exercises: exercises.map(publicPart),
+      maxWords: 700,
     });
     expect(verified.solutions).toHaveLength(exercises.length);
 
@@ -230,6 +299,38 @@ describe("runTask, fixture", () => {
       existing: [],
     });
     expect(diagnosis.cause).toBe("prerequisite");
+  });
+
+  test.each(
+    saved.flatMap(({ concepts, lessons, practice }) =>
+      [...lessons.flatMap(({ exercises }) => exercises), ...practice].map(
+        (exercise) => [concepts[0], exercise.prompt, exercise] as const,
+      ),
+    ),
+  )("has a usable exercise: %s, %s", (_concept, _prompt, exercise) => {
+    const issues = validateOutput(exercise, "", ["accepts", "onDispute"]);
+    expect(issues).toEqual([]);
+  });
+
+  test.each(
+    saved.flatMap(({ concepts, lessons }) =>
+      lessons.map((lesson) => [concepts[0], lesson] as const),
+    ),
+  )("has a usable lesson on %s", async (title, lesson) => {
+    const cards = await runTask("writeCards", {
+      concept: { ...concept, title },
+      objective: lesson.objective,
+      earlierObjectives: [],
+      nextObjective: null,
+      background: "",
+      gap: null,
+    });
+    await runTask("writeExercises", {
+      concept: { ...concept, title },
+      objective: lesson.objective,
+      cards: cards.cards,
+      ...request,
+    });
   });
 
   test.each(resolveSeedCases.flatMap((item) => item.for))(
@@ -263,20 +364,15 @@ describe("runTask, fixture", () => {
   test("verifyLesson refuses input that contains an answer key", async () => {
     const { exercises } = await runTask("writeExercises", {
       concept,
-      objective: "x",
-      cards: [
-        { title: "a", body: "a" },
-        { title: "b", body: "b" },
-        { title: "c", body: "c" },
-        { title: "d", body: "d" },
-      ],
-      request: "x",
-      avoid: [],
+      objective: saved[1].lessons[0].objective,
+      cards: saved[1].lessons[0].cards.cards,
+      ...request,
     });
     const error = await runTask("verifyLesson", {
       concept,
       cards: [],
       exercises,
+      maxWords: 700,
     }).catch((e) => e);
     expect(error.message).toContain("answerKey");
   });

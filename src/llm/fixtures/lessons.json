@@ -1,0 +1,643 @@
+[
+  {
+    "concepts": [
+      "Absolute Value"
+    ],
+    "lessons": [
+      {
+        "objective": "Solve equations such as $|x - a| = d$ by reading absolute value as distance.",
+        "cards": {
+          "hook": "A thermometer that is off by 2 degrees can read too high or too low. Absolute value measures how far off a number is and ignores the direction. That is why an equation with an absolute value can have two answers.",
+          "cards": [
+            {
+              "title": "Distance from zero",
+              "body": "Let $x$ be a number. The **absolute value** of $x$, written $|x|$, is the distance between $x$ and $0$ on the number line.\n\n- $|4| = 4$, because $4$ is four units from $0$.\n- $\\lvert -4 \\rvert = 4$, because $-4$ is also four units from $0$.\n- $|0| = 0$.\n\nA distance is never negative, so $|x| \\ge 0$ for every $x$. For example, no number has absolute value $-2$."
+            },
+            {
+              "title": "A rule for computing it",
+              "body": "The distance gives this rule:\n\n$$|x| = \\begin{cases} x & \\text{if } x \\ge 0 \\\\ -x & \\text{if } x < 0 \\end{cases}$$\n\nThe second line can look wrong, because $-x$ has a minus sign. But $-x$ is the *opposite* of $x$. When $x$ is negative, its opposite is positive: if $x = -4$, then $-x = -(-4) = 4$.\n\n**A common mistake:** \"$|x|$ removes the minus sign, so $\\lvert -x \\rvert = x$.\" This fails for $x = -4$, because $\\lvert -(-4) \\rvert = |4| = 4$, not $-4$."
+            },
+            {
+              "title": "Distance between two numbers",
+              "body": "For any numbers $a$ and $b$, the distance between them is $|a - b|$.\n\n**Proof.** There are two cases.\n\n- If $a \\ge b$, the distance is $a - b$. This is not negative, so it equals $|a - b|$.\n- If $a < b$, the distance is $b - a = -(a - b)$. Here $a - b$ is negative, so the rule gives $|a - b| = -(a - b)$, the same number.\n\nFor example, the distance between $2$ and $-5$ is $|2 - (-5)| = |7| = 7$."
+            },
+            {
+              "title": "Solving an equation",
+              "body": "Let $d > 0$. The equation $|x - a| = d$ says: *the distance between $x$ and $a$ is $d$*. Exactly two points on the line have that distance from $a$: one on the right and one on the left. So\n\n$$x = a + d \\quad \\text{or} \\quad x = a - d.$$\n\n**Example.** $|x - 1| = 3$ gives $x = 4$ or $x = -2$. Check: $|4 - 1| = 3$ and $\\lvert -2 - 1 \\rvert = \\lvert -3 \\rvert = 3$.\n\n**When it fails.** If $d = 0$, the only solution is $x = a$. If $d < 0$, there is no solution, because a distance cannot be negative."
+            }
+          ],
+          "recap": "$|x|$ is the distance from $x$ to $0$, and $|a - b|$ is the distance between $a$ and $b$. For $d > 0$, the equation $|x - a| = d$ has exactly the solutions $a + d$ and $a - d$.",
+          "nextPreview": null
+        },
+        "exercises": [
+          {
+            "key": "quick-1",
+            "kind": "numeric",
+            "prompt": "What is $\\lvert -7 \\rvert + |2|$?",
+            "options": null,
+            "afterCard": 0,
+            "difficulty": 1,
+            "hints": [
+              "How far is $-7$ from $0$?",
+              "Find each distance first, then add."
+            ],
+            "answerKey": {
+              "solution": "$\\lvert -7 \\rvert = 7$ and $|2| = 2$, so the sum is $9$.",
+              "correctOption": null,
+              "numericValue": 9,
+              "tolerance": 0
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-2",
+            "kind": "multiple_choice",
+            "prompt": "For which numbers $x$ is $|x| = -x$?",
+            "options": [
+              "Every number $x$",
+              "Exactly the numbers $x \\le 0$",
+              "Exactly the numbers $x \\ge 0$",
+              "No number $x$"
+            ],
+            "afterCard": 1,
+            "difficulty": 2,
+            "hints": [
+              "Try $x = 3$, $x = -3$ and $x = 0$."
+            ],
+            "answerKey": {
+              "solution": "For $x < 0$ the rule gives $|x| = -x$. For $x = 0$ both sides are $0$. For $x > 0$ the left side is positive and the right side is negative. So the answer is $x \\le 0$.",
+              "correctOption": 1,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-3",
+            "kind": "numeric",
+            "prompt": "What is the distance between $-3$ and $5$ on the number line?",
+            "options": null,
+            "afterCard": 2,
+            "difficulty": 1,
+            "hints": [
+              "Use $|a - b|$ with $a = -3$ and $b = 5$."
+            ],
+            "answerKey": {
+              "solution": "The distance is $\\lvert -3 - 5 \\rvert = \\lvert -8 \\rvert = 8$.",
+              "correctOption": null,
+              "numericValue": 8,
+              "tolerance": 0
+            },
+            "rubric": []
+          },
+          {
+            "key": "core",
+            "kind": "short_answer",
+            "prompt": "Find every number $x$ with $|x - 3| = 5$. Explain how you know that there are no other solutions.",
+            "options": null,
+            "afterCard": null,
+            "difficulty": 2,
+            "hints": [
+              "Read $|x - 3|$ as a distance. Between which two numbers?",
+              "Start at $3$ and walk $5$ units. In how many directions can you go?"
+            ],
+            "answerKey": {
+              "solution": "The equation says that the distance between $x$ and $3$ is $5$. Exactly two points have that distance from $3$: $3 + 5 = 8$ on the right and $3 - 5 = -2$ on the left. So $x = 8$ or $x = -2$, and there are no others.",
+              "correctOption": null,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": [
+              {
+                "id": "r1",
+                "criterion": "Finds the solution $x = 8$.",
+                "points": 1
+              },
+              {
+                "id": "r2",
+                "criterion": "Finds the solution $x = -2$.",
+                "points": 1
+              },
+              {
+                "id": "r3",
+                "criterion": "Explains why there are no other solutions, for example with distances or with two cases.",
+                "points": 2
+              }
+            ],
+            "grading": [
+              {
+                "rubricId": "r1",
+                "accepts": "\\b8\\b",
+                "onDispute": "",
+                "met": "The answer gives $x = 8$.",
+                "unmet": "The answer does not give the solution on the right of $3$.",
+                "advice": "One solution is missing. Start at $3$ and go $5$ units to the right."
+              },
+              {
+                "rubricId": "r2",
+                "accepts": "[-\\u2212]\\s*2\\b",
+                "onDispute": "",
+                "met": "The answer gives $x = -2$.",
+                "unmet": "The answer does not give the solution on the left of $3$.",
+                "advice": "One solution is missing. Can $x$ also be smaller than $3$?"
+              },
+              {
+                "rubricId": "r3",
+                "accepts": "distance|two cases|=\\s*[-\\u2212]\\s*5",
+                "onDispute": "only|no other",
+                "met": "The answer explains why the list is complete.",
+                "unmet": "The answer lists numbers but does not say why there are no others.",
+                "advice": "Your solutions need a reason. Say why no other number can work."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "practice": [
+      {
+        "key": "practice-1",
+        "kind": "numeric",
+        "prompt": "How many integers $x$ satisfy $|x| < 4$?",
+        "options": null,
+        "afterCard": null,
+        "difficulty": 2,
+        "hints": [
+          "List the integers that are less than $4$ units from $0$.",
+          "Do not forget $0$."
+        ],
+        "answerKey": {
+          "solution": "The integers closer to $0$ than $4$ are $-3, -2, -1, 0, 1, 2, 3$. There are $7$.",
+          "correctOption": null,
+          "numericValue": 7,
+          "tolerance": 0
+        },
+        "rubric": []
+      },
+      {
+        "key": "practice-2",
+        "kind": "numeric",
+        "prompt": "The equation $|x + 2| = 6$ has two solutions. What is their sum?",
+        "options": null,
+        "afterCard": null,
+        "difficulty": 2,
+        "hints": [
+          "Write $x + 2$ as $x - a$. What is $a$?"
+        ],
+        "answerKey": {
+          "solution": "Write $x + 2 = x - (-2)$. The solutions are $-2 + 6 = 4$ and $-2 - 6 = -8$, and their sum is $-4$.",
+          "correctOption": null,
+          "numericValue": -4,
+          "tolerance": 0
+        },
+        "rubric": []
+      },
+      {
+        "key": "practice-3",
+        "kind": "formula",
+        "prompt": "Write an equation of the form $|x - a| = d$ whose solutions are exactly $-1$ and $7$.",
+        "options": null,
+        "afterCard": null,
+        "difficulty": 3,
+        "hints": [
+          "Which number is equally far from $-1$ and $7$?",
+          "How far is that number from each of them?"
+        ],
+        "answerKey": {
+          "solution": "The point halfway between $-1$ and $7$ is $3$, and both are $4$ units from it. So the equation is $|x - 3| = 4$.",
+          "correctOption": null,
+          "numericValue": null,
+          "tolerance": null
+        },
+        "rubric": [
+          {
+            "id": "r1",
+            "criterion": "Uses $a = 3$, the point halfway between the solutions.",
+            "points": 1
+          },
+          {
+            "id": "r2",
+            "criterion": "Uses $d = 4$, the distance from that point to each solution.",
+            "points": 1
+          }
+        ],
+        "grading": [
+          {
+            "rubricId": "r1",
+            "accepts": "x\\s*-\\s*3",
+            "onDispute": "",
+            "met": "The equation uses $a = 3$.",
+            "unmet": "The equation does not use the point halfway between $-1$ and $7$.",
+            "advice": "Look for the point that is equally far from $-1$ and $7$."
+          },
+          {
+            "rubricId": "r2",
+            "accepts": "=\\s*4\\b",
+            "onDispute": "",
+            "met": "The equation uses $d = 4$.",
+            "unmet": "The equation does not use the distance from the middle to each solution.",
+            "advice": "Check the distance from the middle to each solution."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "concepts": [
+      "Hilbert Space"
+    ],
+    "lessons": [
+      {
+        "objective": "Decide whether an inner product space is a Hilbert space, and prove it from the definition.",
+        "cards": {
+          "hook": "Fourier series, least squares and quantum mechanics all use geometry in spaces that can have infinitely many dimensions. A Hilbert space is a setting where both angles and limits behave.",
+          "cards": [
+            {
+              "title": "Inner products",
+              "body": "Let $V$ be a vector space over $\\mathbb{C}$. An **inner product** on $V$ is a map $\\langle \\cdot, \\cdot \\rangle : V \\times V \\to \\mathbb{C}$ such that, for all $u, v, w \\in V$ and $a, b \\in \\mathbb{C}$:\n\n- $\\langle au + bv, w \\rangle = a \\langle u, w \\rangle + b \\langle v, w \\rangle$\n- $\\langle u, v \\rangle = \\overline{\\langle v, u \\rangle}$\n- $\\langle v, v \\rangle \\ge 0$, with equality only for $v = 0$\n\n**Non-example.** On $\\mathbb{C}^2$, the map $(u, v) \\mapsto u_1 \\overline{v_1}$ satisfies the first two conditions. It is not an inner product, because it gives $0$ for $u = v = (0, 1) \\ne 0$."
+            },
+            {
+              "title": "From inner product to distance",
+              "body": "Define $\\|v\\| = \\sqrt{\\langle v, v \\rangle}$. This is a norm (stated without proof: the triangle inequality needs the Cauchy-Schwarz inequality, which belongs to the prerequisite on inner products). The distance between $u$ and $v$ is $\\|u - v\\|$.\n\n*Intuition:* the inner product measures angles, and the norm measures lengths."
+            },
+            {
+              "title": "The definition",
+              "body": "A sequence $(v_n)$ in $V$ is **Cauchy** if for every $\\varepsilon > 0$ there is an $N$ such that $\\|v_n - v_m\\| < \\varepsilon$ for all $n, m \\ge N$. In $\\mathbb{C}$, the sequence $(-1)^n$ is not Cauchy, because neighbours stay $2$ apart.\n\nIt **converges** in $V$ if some $v \\in V$ satisfies $\\|v_n - v\\| \\to 0$. In $\\mathbb{C}$, the sequence $1, 2, 3, \\dots$ does not converge, because its terms leave every bounded set.\n\nA space is **complete** if every Cauchy sequence in it converges in it. A **Hilbert space** is a complete inner product space.\n\n**Example.** $\\mathbb{C}^k$ with $\\langle u, v \\rangle = \\sum_{j=1}^k u_j \\overline{v_j}$ is a Hilbert space. Each coordinate of a Cauchy sequence is a Cauchy sequence in $\\mathbb{C}$, so it converges, because $\\mathbb{C}$ is complete (stated without proof, because it is a theorem of real analysis). Convergence in all $k$ coordinates gives convergence in the norm."
+            },
+            {
+              "title": "A non-example",
+              "body": "Let $C[0,1]$ be the continuous functions $f : [0,1] \\to \\mathbb{C}$ with $\\langle f, g \\rangle = \\int_0^1 f(x) \\overline{g(x)} \\, dx$.\n\nFor $n \\ge 2$, let $f_n$ be $0$ on $[0, \\frac{1}{2}]$, rise linearly to $1$ on $[\\frac{1}{2}, \\frac{1}{2} + \\frac{1}{n}]$, and stay at $1$. For $m \\ge n$, $f_n$ and $f_m$ differ by at most $1$, and only on an interval of length $\\frac{1}{n}$. So $\\|f_n - f_m\\|^2 \\le \\frac{1}{n}$, and the sequence is Cauchy.\n\nSuppose $f_n \\to f$ with $f$ continuous. Then $\\int_0^{1/2} |f|^2 = 0$, so $f = 0$ on $[0, \\frac{1}{2}]$. For every $\\delta > 0$ also $\\int_{1/2 + \\delta}^1 |1 - f|^2 = 0$, so $f = 1$ on $(\\frac{1}{2}, 1]$. No continuous function does both. So $C[0,1]$ with this inner product is not a Hilbert space."
+            }
+          ],
+          "recap": "A Hilbert space is an inner product space that is complete in the norm $\\|v\\| = \\sqrt{\\langle v, v \\rangle}$. An inner product alone is not enough, as $C[0,1]$ shows.",
+          "nextPreview": "Next: completeness gives every point a nearest point in a closed subspace."
+        },
+        "exercises": [
+          {
+            "key": "quick-1",
+            "kind": "numeric",
+            "prompt": "On $\\mathbb{C}^2$, let $\\langle u, v \\rangle = u_1 \\overline{v_1} + u_2 \\overline{v_2}$. What is $\\|(3, 4i)\\|$?",
+            "options": null,
+            "afterCard": 1,
+            "difficulty": 1,
+            "hints": [
+              "The conjugate of $4i$ is $-4i$."
+            ],
+            "answerKey": {
+              "solution": "$\\|(3, 4i)\\|^2 = 3 \\cdot 3 + 4i \\cdot \\overline{4i} = 9 + 16 = 25$, so the norm is $5$.",
+              "correctOption": null,
+              "numericValue": 5,
+              "tolerance": 0.001
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-2",
+            "kind": "multiple_choice",
+            "prompt": "Which condition turns an inner product space into a Hilbert space?",
+            "options": [
+              "Every convergent sequence is Cauchy.",
+              "Every bounded sequence converges.",
+              "Every Cauchy sequence converges to an element of the space."
+            ],
+            "afterCard": 2,
+            "difficulty": 2,
+            "hints": [
+              "One of the conditions is true in every normed space, so it adds nothing."
+            ],
+            "answerKey": {
+              "solution": "This is the definition of completeness. The first condition holds in every normed space, and the second fails even in $\\mathbb{C}$, for $v_n = (-1)^n$.",
+              "correctOption": 2,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-3",
+            "kind": "multiple_choice",
+            "prompt": "Which of these inner product spaces is a Hilbert space?",
+            "options": [
+              "$C[0,1]$ with $\\langle f, g \\rangle = \\int_0^1 f \\overline{g} \\, dx$",
+              "$\\mathbb{C}^3$ with $\\langle u, v \\rangle = \\sum_{k=1}^3 u_k \\overline{v_k}$",
+              "Complex sequences with finitely many nonzero terms, with $\\langle a, b \\rangle = \\sum_k a_k \\overline{b_k}$"
+            ],
+            "afterCard": 3,
+            "difficulty": 2,
+            "hints": [
+              "Which of these spaces has finite dimension?"
+            ],
+            "answerKey": {
+              "solution": "$\\mathbb{C}^3$ is complete, as the example in card 3 shows. The other two contain Cauchy sequences whose limits lie outside the space.",
+              "correctOption": 1,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": []
+          },
+          {
+            "key": "core",
+            "kind": "proof",
+            "prompt": "Let $H$ be a Hilbert space and let $M \\subseteq H$ be a linear subspace that is closed: when a sequence in $M$ converges to a point of $H$, that point lies in $M$. Give $M$ the inner product of $H$. Prove that $M$ is a Hilbert space.",
+            "options": null,
+            "afterCard": null,
+            "difficulty": 3,
+            "hints": [
+              "Which two things does the definition of a Hilbert space ask for?",
+              "Take a Cauchy sequence in $M$. Which space already gives you a limit?",
+              "You have a limit in $H$. What puts it in $M$?"
+            ],
+            "answerKey": {
+              "solution": "The three conditions on an inner product hold for all vectors of $H$, so they hold for the vectors of the subspace $M$, and $M$ is an inner product space. Let $(x_n)$ be a Cauchy sequence in $M$. It is also a Cauchy sequence in $H$, because the norm is the same. Since $H$ is complete, there is an $x \\in H$ with $x_n \\to x$. Since $M$ is closed, $x \\in M$. So every Cauchy sequence in $M$ converges to an element of $M$, and $M$ is a Hilbert space.",
+              "correctOption": null,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": [
+              {
+                "id": "r1",
+                "criterion": "States that $M$ with the restricted inner product is an inner product space.",
+                "points": 1
+              },
+              {
+                "id": "r2",
+                "criterion": "Takes an arbitrary Cauchy sequence in $M$ and uses the completeness of $H$ to get a limit in $H$.",
+                "points": 2
+              },
+              {
+                "id": "r3",
+                "criterion": "Uses that $M$ is closed to conclude that the limit lies in $M$.",
+                "points": 2
+              }
+            ],
+            "grading": [
+              {
+                "rubricId": "r1",
+                "accepts": "inner product",
+                "onDispute": "",
+                "met": "The answer says that the inner product restricts to $M$.",
+                "unmet": "The answer never says that $M$ is an inner product space.",
+                "advice": "A Hilbert space needs two things. You have shown completeness, but what about the inner product?"
+              },
+              {
+                "rubricId": "r2",
+                "accepts": "(?=[\\s\\S]*Cauchy)(?=[\\s\\S]*complete)",
+                "onDispute": "",
+                "met": "The answer takes a Cauchy sequence and gets its limit from the completeness of $H$.",
+                "unmet": "The answer does not get a limit from the completeness of $H$.",
+                "advice": "Start with an arbitrary Cauchy sequence in $M$. Where does its limit come from?"
+              },
+              {
+                "rubricId": "r3",
+                "accepts": "closed",
+                "onDispute": "contains (?:the |all )?limits?[^.]*",
+                "met": "The answer puts the limit in $M$.",
+                "unmet": "The answer has a limit in $H$ but never shows that it lies in $M$.",
+                "advice": "Your sequence has a limit in $H$. The definition asks for a limit in $M$. What is still missing?"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "objective": "Prove that every point has a unique nearest point in a closed subspace, with an orthogonal error.",
+        "cards": {
+          "hook": "Least squares looks for the closest approximation from a given family. In finite dimensions you can draw it. In infinite dimensions, a nearest point can fail to exist. Completeness is what saves it.",
+          "cards": [
+            {
+              "title": "The question",
+              "body": "Let $H$ be a Hilbert space and $x \\in H$. Let $M \\subseteq H$ be a **closed** subspace: when a sequence in $M$ converges in $H$, its limit lies in $M$. The last card has a subspace that is not closed. The **distance** from $x$ to $M$ is\n\n$$d = \\inf_{m \\in M} \\|x - m\\|.$$\n\nThe infimum exists, because these numbers are at least $0$. A **nearest point** is a $p \\in M$ with $\\|x - p\\| = d$. The infimum alone does not give one: it may not be attained."
+            },
+            {
+              "title": "The parallelogram law",
+              "body": "For all $u, v \\in H$,\n\n$$\\|u + v\\|^2 + \\|u - v\\|^2 = 2\\|u\\|^2 + 2\\|v\\|^2.$$\n\n**Proof.** Expanding gives $\\|u \\pm v\\|^2 = \\|u\\|^2 \\pm \\langle u, v \\rangle \\pm \\langle v, u \\rangle + \\|v\\|^2$. In the sum, the mixed terms cancel.\n\n*Intuition:* the law turns \"both are almost as short as possible\" into \"they are close together\"."
+            },
+            {
+              "title": "Nearest points exist and are unique",
+              "body": "**Theorem.** $x$ has exactly one nearest point in $M$.\n\n**Proof.** Choose $m_n \\in M$ with $\\|x - m_n\\| \\to d$. The law with $u = x - m_n$ and $v = x - m_k$ gives\n\n$$\\|m_n - m_k\\|^2 = 2\\|x - m_n\\|^2 + 2\\|x - m_k\\|^2 - 4\\left\\|x - \\tfrac{m_n + m_k}{2}\\right\\|^2.$$\n\nThe midpoint lies in $M$, so the last norm is at least $d$, and the right side is at most $2\\|x - m_n\\|^2 + 2\\|x - m_k\\|^2 - 4d^2 \\to 0$. So $(m_n)$ is Cauchy. $H$ is complete, so $m_n \\to p \\in H$. $M$ is closed, so $p \\in M$. The norm is continuous, so $\\|x - p\\| = d$.\n\nIf $q$ is also a nearest point, the same identity with $p$ and $q$ gives $\\|p - q\\|^2 \\le 2d^2 + 2d^2 - 4d^2 = 0$."
+            },
+            {
+              "title": "When the subspace is not closed",
+              "body": "Let $\\ell^2$ be the Hilbert space of complex sequences with $\\sum_k |a_k|^2 < \\infty$ (completeness stated without proof, because it is a separate argument). Let $M$ be the sequences with finitely many nonzero terms, and $x = (1, \\frac{1}{2}, \\frac{1}{4}, \\dots)$.\n\nCutting $x$ off after $n$ terms gives points of $M$ whose distance to $x$ tends to $0$. So $d = 0$. A nearest point would satisfy $\\|x - p\\| = 0$, so $p = x$. But $x \\notin M$. There is no nearest point."
+            }
+          ],
+          "recap": "In a Hilbert space, each $x$ has exactly one nearest point $p$ in a closed subspace $M$. The proof uses the parallelogram law, completeness and closedness, and without closedness it can fail.",
+          "nextPreview": null
+        },
+        "exercises": [
+          {
+            "key": "quick-1",
+            "kind": "numeric",
+            "prompt": "In $\\mathbb{R}^2$ with the usual inner product, let $M = \\{(t, 0) : t \\in \\mathbb{R}\\}$ and $x = (3, 4)$. What is the distance from $x$ to $M$?",
+            "options": null,
+            "afterCard": 0,
+            "difficulty": 1,
+            "hints": [
+              "Write $\\|x - (t, 0)\\|^2$ as a function of $t$."
+            ],
+            "answerKey": {
+              "solution": "$\\|x - (t, 0)\\|^2 = (3 - t)^2 + 16$ is smallest for $t = 3$, where it is $16$. So the distance is $4$.",
+              "correctOption": null,
+              "numericValue": 4,
+              "tolerance": 0
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-2",
+            "kind": "numeric",
+            "prompt": "In a Hilbert space, $\\|u\\| = 3$, $\\|v\\| = 4$ and $\\|u + v\\| = 5$. What is $\\|u - v\\|$?",
+            "options": null,
+            "afterCard": 1,
+            "difficulty": 2,
+            "hints": [
+              "Put the three numbers into the parallelogram law."
+            ],
+            "answerKey": {
+              "solution": "The law gives $\\|u - v\\|^2 = 2 \\cdot 9 + 2 \\cdot 16 - 25 = 25$, so $\\|u - v\\| = 5$.",
+              "correctOption": null,
+              "numericValue": 5,
+              "tolerance": 0
+            },
+            "rubric": []
+          },
+          {
+            "key": "quick-3",
+            "kind": "multiple_choice",
+            "prompt": "Which step of the existence proof uses that $M$ contains sums and multiples of its elements?",
+            "options": [
+              "The midpoint $\\frac{m_n + m_k}{2}$ lies in $M$.",
+              "The Cauchy sequence $(m_n)$ has a limit in $H$.",
+              "The limit $p$ lies in $M$."
+            ],
+            "afterCard": 2,
+            "difficulty": 3,
+            "hints": [
+              "Two of the steps are about limits."
+            ],
+            "answerKey": {
+              "solution": "The midpoint is a linear combination of $m_n$ and $m_k$. The second step uses that $H$ is complete, and the third that $M$ is closed.",
+              "correctOption": 0,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": []
+          },
+          {
+            "key": "core",
+            "kind": "proof",
+            "prompt": "Let $M$ be a closed subspace of a Hilbert space $H$, let $x \\in H$, and let $p$ be the nearest point to $x$ in $M$. Prove that $\\langle x - p, m \\rangle = 0$ for every $m \\in M$.",
+            "options": null,
+            "afterCard": null,
+            "difficulty": 4,
+            "hints": [
+              "$p$ is at least as close to $x$ as every other point of $M$. Which other points can you build from $p$ and $m$?",
+              "Compare $\\|x - p\\|$ with $\\|x - p - cm\\|$ for a scalar $c$.",
+              "Which $c$ makes $\\|x - p - cm\\|$ as small as possible?"
+            ],
+            "answerKey": {
+              "solution": "For $m = 0$ the claim holds. Let $m \\in M$ with $m \\ne 0$ and put $c = \\frac{\\langle x - p, m \\rangle}{\\|m\\|^2}$. Since $M$ is a subspace, $p + cm \\in M$, so $\\|x - p\\|^2 \\le \\|x - p - cm\\|^2$. Expanding gives $\\|x - p - cm\\|^2 = \\|x - p\\|^2 - \\frac{|\\langle x - p, m \\rangle|^2}{\\|m\\|^2}$. So $|\\langle x - p, m \\rangle|^2 \\le 0$, and $\\langle x - p, m \\rangle = 0$.",
+              "correctOption": null,
+              "numericValue": null,
+              "tolerance": null
+            },
+            "rubric": [
+              {
+                "id": "r1",
+                "criterion": "Compares $p$ with another point $p + cm$ of $M$ and uses that $p$ is nearest.",
+                "points": 2
+              },
+              {
+                "id": "r2",
+                "criterion": "Expands $\\|x - p - cm\\|^2$ correctly.",
+                "points": 2
+              },
+              {
+                "id": "r3",
+                "criterion": "Chooses $c$, or lets it tend to $0$, so that the inequality forces $\\langle x - p, m \\rangle = 0$.",
+                "points": 2
+              }
+            ],
+            "grading": [
+              {
+                "rubricId": "r1",
+                "accepts": "nearest|closest|minimal|<=|lt\\.eq",
+                "onDispute": "",
+                "met": "The answer compares $p$ with another point of $M$.",
+                "unmet": "The answer never uses that $p$ is the nearest point.",
+                "advice": "Use the one thing you know about $p$: no other point of $M$ is closer to $x$."
+              },
+              {
+                "rubricId": "r2",
+                "accepts": "expand|abs\\(|\\|\\s*c",
+                "onDispute": "",
+                "met": "The answer expands the squared norm.",
+                "unmet": "The expansion of $\\|x - p - cm\\|^2$ is missing.",
+                "advice": "Expand $\\|x - p - cm\\|^2$ with the inner product."
+              },
+              {
+                "rubricId": "r3",
+                "accepts": "c\\s*=|choose|tend|arrow",
+                "onDispute": "",
+                "met": "The answer chooses $c$ so that the inner product must be $0$.",
+                "unmet": "The answer does not say which $c$ forces the inner product to be $0$.",
+                "advice": "Your inequality holds for every $c$. Choose one that tells you something."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "practice": [
+      {
+        "key": "practice-1",
+        "kind": "multiple_choice",
+        "prompt": "Which subspace of $\\ell^2$ is not closed?",
+        "options": [
+          "The sequences with $a_1 = 0$",
+          "The sequences with finitely many nonzero terms",
+          "The subspace $\\{0\\}$"
+        ],
+        "afterCard": null,
+        "difficulty": 2,
+        "hints": [
+          "Look for a sequence in the subspace whose limit is outside it."
+        ],
+        "answerKey": {
+          "solution": "Cutting off $(1, \\frac{1}{2}, \\frac{1}{4}, \\dots)$ after $n$ terms gives sequences with finitely many nonzero terms. Their limit has infinitely many. The other two subspaces contain the limits of their convergent sequences.",
+          "correctOption": 1,
+          "numericValue": null,
+          "tolerance": null
+        },
+        "rubric": []
+      },
+      {
+        "key": "practice-2",
+        "kind": "numeric",
+        "prompt": "On $\\mathbb{C}^2$ with $\\langle u, v \\rangle = u_1 \\overline{v_1} + u_2 \\overline{v_2}$, let $M$ be the span of $w = (1, i)$, and let $p$ be the nearest point to $(2, 0)$ in $M$. What is $\\|p\\|^2$?",
+        "options": null,
+        "afterCard": null,
+        "difficulty": 3,
+        "hints": [
+          "The error $(2, 0) - p$ is orthogonal to $w$.",
+          "Write $p = cw$ and solve for $c$."
+        ],
+        "answerKey": {
+          "solution": "$p = \\frac{\\langle (2, 0), w \\rangle}{\\|w\\|^2} w = \\frac{2}{2} w = (1, i)$, so $\\|p\\|^2 = 1 + 1 = 2$.",
+          "correctOption": null,
+          "numericValue": 2,
+          "tolerance": 0.001
+        },
+        "rubric": []
+      },
+      {
+        "key": "practice-3",
+        "kind": "proof",
+        "prompt": "Let $H$ be a Hilbert space and $S \\subseteq H$ any subset. Let $S^\\perp = \\{x \\in H : \\langle x, s \\rangle = 0 \\text{ for all } s \\in S\\}$. Prove that $S^\\perp$ is closed.",
+        "options": null,
+        "afterCard": null,
+        "difficulty": 3,
+        "hints": [
+          "Take a sequence in $S^\\perp$ that converges in $H$. What must you show about its limit?",
+          "How can you bound $|\\langle x - x_n, s \\rangle|$?"
+        ],
+        "answerKey": {
+          "solution": "Let $(x_n)$ be a sequence in $S^\\perp$ with $x_n \\to x \\in H$, and let $s \\in S$. Then $\\langle x, s \\rangle = \\langle x - x_n, s \\rangle + \\langle x_n, s \\rangle = \\langle x - x_n, s \\rangle$. By the Cauchy-Schwarz inequality, $|\\langle x, s \\rangle| \\le \\|x - x_n\\| \\|s\\| \\to 0$. So $\\langle x, s \\rangle = 0$ for every $s \\in S$, and $x \\in S^\\perp$.",
+          "correctOption": null,
+          "numericValue": null,
+          "tolerance": null
+        },
+        "rubric": [
+          {
+            "id": "r1",
+            "criterion": "Starts from an arbitrary sequence in $S^\\perp$ with a limit $x \\in H$, or from an equivalent description of closed sets.",
+            "points": 1
+          },
+          {
+            "id": "r2",
+            "criterion": "Justifies that $\\langle x, s \\rangle$ is the limit of $\\langle x_n, s \\rangle$, for example with the Cauchy-Schwarz inequality.",
+            "points": 2
+          }
+        ],
+        "grading": [
+          {
+            "rubricId": "r1",
+            "accepts": "sequence|preimage|limit",
+            "onDispute": "",
+            "met": "The answer starts from a convergent sequence.",
+            "unmet": "The answer does not say what closed means here.",
+            "advice": "Start from a sequence in $S^\\perp$ that converges in $H$."
+          },
+          {
+            "rubricId": "r2",
+            "accepts": "Cauchy|Schwarz|continuous",
+            "onDispute": "",
+            "met": "The answer justifies the limit in the inner product.",
+            "unmet": "The answer moves the limit into the inner product without a reason.",
+            "advice": "You moved a limit into the inner product. Which inequality allows that?"
+          }
+        ]
+      }
+    ]
+  }
+]

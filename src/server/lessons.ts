@@ -1,0 +1,256 @@
+import { type Db, getDb } from "../db/client";
+import { getConcept, listNeighbors } from "../db/queries/graph";
+import {
+  claimLesson,
+  failLesson,
+  finishLesson,
+  getLearner,
+  getLesson,
+  insertPlan,
+  type Lesson,
+  type LessonJob,
+  type LessonSession,
+  completeSession,
+  listCoreLessons,
+  listLessonSummaries,
+  openSession,
+  touchLesson,
+  updateStep,
+} from "../db/queries/lessons";
+import { LEARNER_ID } from "../domain/constants";
+import { learningDay } from "../domain/day";
+import { lastStep, quickCheckCount, type StoredCards } from "../domain/lesson";
+import { runTask, TaskStoppedError } from "../llm/run";
+import type { TaskInput } from "../llm/tasks";
+import type { Exercise } from "../llm/tasks/write-exercises";
+import { writeVerifiedExercises } from "./verified-exercises";
+
+/** For tests: replaces the database, the LLM entry point and the clock. */
+export type Overrides = {
+  db?: Db;
+  run?: typeof runTask;
+  now?: () => Date;
+};
+
+const clock = () => new Date();
+
+type LessonInput = TaskInput<"writeCards">;
+
+export async function writeLessonCards(
+  input: LessonInput,
+  run: typeof runTask,
+): Promise<StoredCards> {
+  const cards = await run("writeCards", input);
+  return {
+    ...cards,
+    nextPreview: input.nextObjective === null ? null : cards.nextPreview,
+    corrections: [],
+  };
+}
+
+/**
+ * Writes and verifies the exercises of a lesson. Returns null when `onProgress`
+ * stopped it. Unlike a quick check, the core exercise cannot be left out.
+ */
+export async function writeLessonExercises(
+  { concept, objective }: LessonInput,
+  cards: StoredCards,
+  run: typeof runTask,
+  onProgress?: () => Promise<boolean>,
+): Promise<{ cards: StoredCards; exercises: Exercise[] } | null> {
+  const result = await writeVerifiedExercises(
+    {
+      concept,
+      objective,
+      cards,
+      quickChecks: quickCheckCount(cards.cards.length),
+      core: 1,
+      practice: 0,
+      difficulty: null,
+      focus: null,
+      avoid: [],
+    },
+    run,
+    onProgress,
+  );
+  if (!result) {
+    return null;
+  }
+  if (!result.exercises.some(({ afterCard }) => afterCard === null)) {
+    throw new Error(
+      `The core exercise failed verification twice: ${result.dropped.map(({ problem }) => problem).join("; ")}`,
+    );
+  }
+  return { cards: result.cards ?? cards, exercises: result.exercises };
+}
+
+/** Plans the lessons of a concept once and returns them. */
+export async function planConcept(
+  conceptId: string,
+  { db = getDb(), run = runTask }: Overrides = {},
+): Promise<Lesson[]> {
+  const planned = await listCoreLessons(db, conceptId);
+  if (planned.length > 0) {
+    return planned;
+  }
+  const [concept, prerequisites, { background }] = await Promise.all([
+    getConcept(db, LEARNER_ID, conceptId),
+    listNeighbors(db, conceptId, "prerequisites"),
+    getLearner(db, LEARNER_ID),
+  ]);
+  if (!concept) {
+    throw new Error(`Concept ${conceptId} does not exist.`);
+  }
+  const { title, summary, level } = concept;
+  const { objectives } = await run("planLessons", {
+    concept: { title, summary, level },
+    prerequisites: prerequisites.map((prerequisite) => prerequisite.title),
+    background,
+  });
+  await insertPlan(db, conceptId, objectives);
+  return listCoreLessons(db, conceptId);
+}
+
+async function readLessonInput(db: Db, lesson: Lesson): Promise<LessonInput> {
+  const [concept, plan, { background }] = await Promise.all([
+    getConcept(db, LEARNER_ID, lesson.conceptId),
+    listCoreLessons(db, lesson.conceptId),
+    getLearner(db, LEARNER_ID),
+  ]);
+  if (!concept) {
+    throw new Error(`Concept ${lesson.conceptId} does not exist.`);
+  }
+  const { title, summary, level } = concept;
+  const index = plan.findIndex(({ id }) => id === lesson.id);
+  return {
+    concept: { title, summary, level },
+    objective: lesson.objective,
+    earlierObjectives: plan
+      .slice(0, Math.max(index, 0))
+      .map(({ objective }) => objective),
+    nextObjective: index < 0 ? null : (plan[index + 1]?.objective ?? null),
+    background,
+    gap: null,
+  };
+}
+
+/**
+ * Generates a claimed lesson. The cards are saved first, so that the learner can
+ * read while the exercises are written and verified. It never throws: a failure
+ * makes the lesson "failed", and a retry continues from what was saved.
+ */
+export async function generateLesson(
+  claimed: LessonJob,
+  { db = getDb(), run = runTask, now = clock }: Overrides = {},
+): Promise<void> {
+  let job = claimed;
+  const save = async (cards?: StoredCards) => {
+    const next = await touchLesson(db, job, now(), cards);
+    job = next ?? job;
+    return next !== null;
+  };
+  // A rejected output costs a second call, which gets its own 3 minutes. When a
+  // retry has replaced this job, the second call is not made.
+  const runTimed: typeof runTask = (task, input, options) =>
+    run(task, input, { ...options, beforeRetry: () => save() });
+  try {
+    const input = await readLessonInput(db, job.lesson);
+    let { cards } = job.lesson;
+    if (!cards) {
+      cards = await writeLessonCards(input, runTimed);
+      if (!(await save(cards))) {
+        return;
+      }
+    }
+    const result = await writeLessonExercises(input, cards, runTimed, () =>
+      save(),
+    );
+    if (result) {
+      await finishLesson(db, job, result.cards, result.exercises);
+    }
+  } catch (error) {
+    if (error instanceof TaskStoppedError) {
+      return;
+    }
+    console.error(`Could not generate lesson ${job.lesson.id}:`, error);
+    await failLesson(db, job);
+  }
+}
+
+/** Generates the lesson after this one, unless that was already tried. */
+export async function prefetchNextLesson(
+  lesson: Pick<Lesson, "conceptId" | "position">,
+  overrides: Overrides = {},
+): Promise<void> {
+  const { db = getDb(), now = clock } = overrides;
+  if (lesson.position === null) {
+    return;
+  }
+  const plan = await listCoreLessons(db, lesson.conceptId);
+  const next = plan.find(({ position }) => position === lesson.position! + 1);
+  const job =
+    next && (await claimLesson(db, next.id, now(), { prefetch: true }));
+  if (job) {
+    await generateLesson(job, overrides);
+  }
+}
+
+/**
+ * Opens the first lesson of a concept that is not completed. The caller must run
+ * `generateLesson` for the returned job, in the background.
+ */
+export async function startNextLesson(
+  conceptId: string,
+  overrides: Overrides = {},
+): Promise<{ sessionId: string; job: LessonJob | null } | null> {
+  const { db = getDb(), now = clock } = overrides;
+  await planConcept(conceptId, overrides);
+  const next = (await listLessonSummaries(db, LEARNER_ID, conceptId)).find(
+    ({ completed }) => !completed,
+  );
+  const lesson = next && (await getLesson(db, next.id));
+  if (!lesson) {
+    return null;
+  }
+  // Before the session, so that a session never belongs to an unclaimed lesson.
+  const job = await claimLesson(db, lesson.id, now());
+  const { timezone } = await getLearner(db, LEARNER_ID);
+  const sessionId = await openSession(db, {
+    learnerId: LEARNER_ID,
+    lesson,
+    localDate: learningDay(now(), timezone),
+  });
+  return { sessionId, job };
+}
+
+export async function saveStep(
+  session: LessonSession,
+  step: number,
+  { db = getDb() }: Overrides = {},
+): Promise<void> {
+  const { cards } = session.lesson;
+  if (!cards || step < 0 || step > lastStep(cards.cards.length)) {
+    throw new Error(`Step ${step} does not exist in this lesson.`);
+  }
+  await updateStep(db, session.id, step);
+}
+
+/** Completes the session. Only a ready lesson with an attempt at its core can be. */
+export async function finishSession(
+  session: LessonSession,
+  coreAttempted: boolean,
+  { db = getDb(), now = clock }: Overrides = {},
+): Promise<boolean> {
+  if (session.lesson.status !== "ready" || !coreAttempted) {
+    return false;
+  }
+  const { timezone } = await getLearner(db, LEARNER_ID);
+  const completedAt = now();
+  await completeSession(
+    db,
+    session.id,
+    completedAt,
+    learningDay(completedAt, timezone),
+  );
+  return true;
+}

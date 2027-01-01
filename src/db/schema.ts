@@ -23,9 +23,9 @@ import {
   LEARNER_CONCEPT_STATES,
   LEVELS,
 } from "../domain/constants";
+import type { AttemptFeedback } from "../domain/grading";
+import type { StoredCards } from "../domain/lesson";
 import type { AnswerKey, RubricItem } from "../llm/tasks/shared";
-import type { LessonCards } from "../llm/tasks/write-cards";
-import type { Grade } from "../llm/tasks/grade-answer";
 import type { Diagnosis } from "../llm/tasks/diagnose-gap";
 
 // Every table has RLS enabled and no policies. That closes Supabase's public
@@ -173,7 +173,7 @@ export const lessons = pgTable(
     /** Order in the concept's plan, from 0. Null for a detour lesson. */
     position: smallint("position"),
     objective: text("objective").notNull(),
-    cards: jsonb("cards").$type<LessonCards>(),
+    cards: jsonb("cards").$type<StoredCards>(),
     status: lessonStatus("status").notNull().default("planned"),
     generationStartedAt: timestamptz("generation_started_at"),
     createdAt: createdAt(),
@@ -235,7 +235,7 @@ export const attempts = pgTable(
     answerSource: text("answer_source").notNull(),
     /** 0 to 1, computed by code. Null until graded. */
     score: real("score"),
-    feedback: jsonb("feedback").$type<Grade>(),
+    feedback: jsonb("feedback").$type<AttemptFeedback>(),
     diagnosis: jsonb("diagnosis").$type<Diagnosis>(),
     hintsUsed: smallint("hints_used").notNull().default(0),
     createdAt: createdAt(),

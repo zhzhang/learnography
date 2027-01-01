@@ -1,6 +1,8 @@
 import katex from "katex";
 
 export type Formula = { tex: string; display: boolean };
+/** With its place in the text, including the delimiters. */
+type PlacedFormula = Formula & { start: number; end: number };
 
 // Newline is allowed in text. Tab and carriage return are not, because "\times"
 // and "\rho" turn into them when a model does not escape the backslash.
@@ -9,12 +11,23 @@ const CONTROL_CHARACTER = /[\u0000-\u0009\u000b-\u001f\u007f]/;
 // "\nabla" and similar commands turn into a newline and the rest of the name.
 const BROKEN_N_COMMAND = /\n(abla|eq|eg|otin|ot|mid|leq|geq)\b/;
 
-/** Finds the `$...$` and `$$...$$` formulas in Markdown, outside code. */
 export function extractFormulas(markdown: string): {
   formulas: Formula[];
   issues: string[];
 } {
-  const formulas: Formula[] = [];
+  const { formulas, issues } = locateFormulas(markdown);
+  return {
+    formulas: formulas.map(({ tex, display }) => ({ tex, display })),
+    issues,
+  };
+}
+
+/** Finds the `$...$` and `$$...$$` formulas in Markdown, outside code. */
+export function locateFormulas(markdown: string): {
+  formulas: PlacedFormula[];
+  issues: string[];
+} {
+  const formulas: PlacedFormula[] = [];
   const issues: string[] = [];
   let i = 0;
 
@@ -48,6 +61,8 @@ export function extractFormulas(markdown: string): {
       formulas.push({
         tex: markdown.slice(start, end),
         display: delimiter === "$$",
+        start: i,
+        end: end + delimiter.length,
       });
       i = end + delimiter.length;
       continue;
@@ -124,17 +139,28 @@ export function validateRichText(markdown: string): string[] {
   return [...issues, ...formulas.flatMap(validateFormula)];
 }
 
-/** Validates every string in a task's output, at any depth. */
-export function validateOutput(value: unknown, path = ""): string[] {
+/**
+ * Validates every string in a task's output, at any depth. Fields named in
+ * `verbatim` are skipped, because they are not Markdown.
+ */
+export function validateOutput(
+  value: unknown,
+  path = "",
+  verbatim: string[] = [],
+): string[] {
   if (typeof value === "string") {
     return validateRichText(value).map((issue) => `${path}: ${issue}`);
   }
   if (Array.isArray(value)) {
-    return value.flatMap((item, i) => validateOutput(item, `${path}[${i}]`));
+    return value.flatMap((item, i) => 
+      validateOutput(item, `${path}[${i}]`, verbatim),
+    );
   }
   if (value !== null && typeof value === "object") {
     return Object.entries(value).flatMap(([key, item]) =>
-      validateOutput(item, path ? `${path}.${key}` : key),
+      verbatim.includes(key)
+        ? []
+        : validateOutput(item, path ? `${path}.${key}` : key, verbatim),
     );
   }
   return [];

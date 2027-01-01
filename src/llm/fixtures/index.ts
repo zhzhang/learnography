@@ -3,12 +3,15 @@ import type { TaskInput, TaskName } from "../tasks";
 import checkRole from "./check-role.json";
 import diagnoseGap from "./diagnose-gap.json";
 import expandGraph from "./expand-graph.json";
-import gradeAnswer from "./grade-answer.json";
-import planLessons from "./plan-lessons.json";
+import {
+  findCards,
+  findExercises,
+  findPlan,
+  lessonConcepts,
+  mark,
+  solve,
+} from "./lessons";
 import resolveSeed from "./resolve-seed.json";
-import verifyLesson from "./verify-lesson.json";
-import writeCards from "./write-cards.json";
-import writeExercises from "./write-exercises.json";
 
 export class MissingFixtureError extends Error {
   constructor(task: TaskName, name: string, saved: string[]) {
@@ -37,10 +40,16 @@ function select(task: TaskName, cases: Case[], name: string): unknown {
   return match.output;
 }
 
+function orMissing(task: TaskName, name: string, output: unknown): unknown {
+  if (output === undefined) {
+    throw new MissingFixtureError(task, name, lessonConcepts);
+  }
+  return output;
+}
+
 /**
  * Saved outputs for `LLM_MODE=fixture`. The graph tasks have one per concept.
- * The others make one lesson on Hilbert spaces: the grade and the solutions
- * refer to these exercises.
+ * The lesson tasks share `lessons.json`, which has whole lessons.
  */
 export const fixtures: {
   [N in TaskName]: (input: TaskInput<N>) => unknown;
@@ -48,11 +57,17 @@ export const fixtures: {
   resolveSeed: ({ seed }) => select("resolveSeed", resolveSeed, seed),
   expandGraph: ({ concept }) =>
     select("expandGraph", expandGraph, concept.title),
-  planLessons: () => planLessons,
-  writeCards: () => writeCards,
-  writeExercises: () => writeExercises,
-  verifyLesson: () => verifyLesson,
-  gradeAnswer: () => gradeAnswer,
+  planLessons: ({ concept: { title } }) =>
+    orMissing("planLessons", title, findPlan(title)),
+  writeCards: ({ concept, objective }) =>
+    orMissing("writeCards", concept.title, findCards(objective)),
+  writeExercises: (input) =>
+    orMissing("writeExercises", input.concept.title, findExercises(input)),
+  verifyLesson: solve,
+  gradeAnswer: (input) =>
+    orMissing("gradeAnswer", input.exercise.key, mark(input, false)),
+  regradeAnswer: (input) =>
+    orMissing("regradeAnswer", input.exercise.key, mark(input, true)),
   diagnoseGap: () => diagnoseGap,
   checkTeacher: () => checkRole,
   checkGrader: () => checkRole,

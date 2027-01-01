@@ -2,7 +2,7 @@
 
 A single-user app that turns a STEM concept into rigorous 10-minute lessons, LLM-graded exercises and a prerequisite graph. Next.js App Router, React, strict TypeScript, Tailwind 4, managed with Bun.
 
-The Typst answer input, the database schema, the LLM layer, seeding and the knowledge graph exist so far. Rules marked "planned" apply when that part is built.
+The Typst answer input, the database schema, the LLM layer, seeding, the knowledge graph, lessons and grading exist so far. Detours, streaks, XP, mastery and the home screen are not built yet.
 
 ## Commands
 
@@ -14,6 +14,7 @@ bunx tsc --noEmit
 bun run lint
 bun run build
 bun run llm:check    # one small paid call per model role, needs .env
+bun run lessons:check  # paid calls: grades three proofs and writes two lessons
 ```
 
 Run the tests, types, lint and build before you finish a change. Use Bun for everything: the owner's shell has no `node` on its PATH.
@@ -27,7 +28,7 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 - **One LLM entry point.** `runTask` in `src/llm/run.ts` is the only function that calls a model. Models are chosen in `.env`, not in code.
 - **Pure domain code.** Files in `src/domain/` do no I/O: no database, network, clock or environment reads. Pass those values in. Everything there has unit tests.
 - **Graph rules live in code.** `src/domain/graph.ts` enforces them, never a prompt. See "Knowledge graph".
-- **No answer keys on the client (planned).** Never send an answer key or rubric to the browser before the exercise is graded. This includes Server Component props and Server Action results.
+- **No answer keys on the client.** Never send an answer key or rubric to the browser before the exercise is graded. This includes Server Component props and Server Action results.
 - **Mutations** go through Server Actions in `src/server/actions/`.
 
 ## Knowledge graph
@@ -39,6 +40,19 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 - `seedGraph` in `src/server/seed.ts` adds the target and two levels, with at most 12 new concepts. `expanded_at` stays null when a concept has no prerequisites yet, and `expandConcept` can add them later.
 - Concepts at level `middle` are foundational and never expand.
 - Show model text with `RichText`, which renders formulas with the same KaTeX that `validate.ts` checks with.
+
+## Lessons and grading
+
+- `src/server/lessons.ts` plans a concept once, then generates one lesson at a time in `after()`: cards (`cards_ready`), then verified exercises (`ready`). `src/server/exercises.ts` grades. The server actions are thin wrappers around both.
+- `lessons.generation_started_at` restarts before every model call, also before the second call of `runTask` (`beforeRetry`), and identifies the job. A job that was replaced by a retry cannot save anything or make a second call. After 3 minutes without progress, the next status read sets `failed`.
+- `writeVerifiedExercises` is the only way to create exercises. It compares each answer key with the verifier's independent solution. A mismatch is rewritten once, then dropped. An exercise that is correct but weak is also rewritten once, but never dropped. A lesson without a core exercise fails.
+- `verifyLesson` fills in a checklist of every term and claim before it corrects cards. Code rejects an output that finds a gap without correcting that card. `MAX_LESSON_WORDS` also applies after the corrections.
+- `learning_sessions.current_step` keeps its meaning when the exercises arrive late. Use `stepAt` and `moveStep` in `src/domain/lesson.ts`, never the raw number.
+- Code grades multiple choice, numbers and blank answers. A model only marks rubric items, and `scoreItems` computes the score.
+- A blank answer shows no rubric items, and it does not count toward opening the solution.
+- A dispute changes a mark only when the second model quotes the answer. Each attempt allows one.
+- Errors that the browser may see are `InputError`s. `explainError` hides the message of any other error, because it can quote an answer key.
+- The player keeps drafts in `localStorage`. Everything else is saved on the server after each step.
 
 ## Database
 
@@ -58,12 +72,13 @@ bunx supabase db push --remote
 
 ## LLM layer
 
-- Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`. `resolveSeed` and `expandGraph` have one output per concept name, and other names fail with a list of the saved ones.
+- Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`. Graph tasks have one output per concept name. Lesson tasks share `lessons.json`, which covers Absolute Value and Hilbert Space. Other names fail with a list of the saved ones. The saved grader only looks for words, so it says nothing about a real model.
 - `runTask` validates the schema, every formula (`validate.ts`) and `check`. It retries once with the errors, then throws `LlmOutputError`. It logs each live call to `llm_calls`.
 - In output schemas, use `.nullable()` instead of optional fields and unions. Providers support those differently.
-- Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst.
+- Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst. A field that quotes the learner must be listed in the task's `verbatim`, so that it is not checked as Markdown. Markdown that may quote the learner goes through `protectTypst` in the task's `tidy`, which puts Typst in backticks.
 - Code computes scores. `gradeAnswer` only marks rubric items.
 - `verifyLesson` must not see answer keys. Its input schema rejects them.
+- Keep a model and its checker on different providers: `writeExercises` and `verifyLesson`, `gradeAnswer` and `regradeAnswer`.
 
 ## Typst input
 
@@ -72,7 +87,7 @@ bunx supabase db push --remote
 - `compileTypst` in `src/lib/typst-compiler.ts` is the only code that uses the browser compiler. It runs one compile at a time.
 - Show the SVG through an `<img>` blob URL. Never inject it as HTML.
 - Typst renames symbols between versions. `tests/typst-compile.test.ts` compiles every palette snippet, so add new ones to `MATH_SNIPPETS`.
-- The tests use Typst's native compiler, so they do not cover the browser's fonts or SVG output. After you change `typst-compiler.ts`, check the preview in a browser at `/typst`, a temporary page.
+- The tests use Typst's native compiler, so they do not cover the browser's fonts or SVG output. After you change `typst-compiler.ts`, check the preview in a browser, in the core exercise of a lesson.
 - Keep all `@myriaddreamin/*` packages on the same exact version.
 - The WASM files come from `public/typst/`, which Git ignores. Fonts come from the library's default CDN, so the preview needs a network connection.
 

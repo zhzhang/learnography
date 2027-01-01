@@ -3,14 +3,18 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, Suspense } from "react";
 import { z } from "zod";
+import { PracticeSection } from "@/components/PracticeSection";
 import { RichText } from "@/components/RichText";
+import { StartLessonButton } from "@/components/StartLessonButton";
 import { StateBadge } from "@/components/StateBadge";
 import { getDb } from "@/db/client";
+import { getProgress, listAddedExercises } from "@/db/queries/exercises";
 import {
   getConcept,
   listNeighbors,
   type Neighbor,
 } from "@/db/queries/graph";
+import { type LessonSummary, listLessonSummaries } from "@/db/queries/lessons";
 import { LEARNER_ID, type Level } from "@/domain/constants";
 
 const LEVEL_LABELS: Record<Level, string> = {
@@ -54,10 +58,18 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
   if (!concept) {
     notFound();
   }
-  const [prerequisites, dependents] = await Promise.all([
-    listNeighbors(getDb(), concept.id, "prerequisites"),
-    listNeighbors(getDb(), concept.id, "dependents"),
+  const db = getDb();
+  const [prerequisites, dependents, lessons, practice] = await Promise.all([
+    listNeighbors(db, concept.id, "prerequisites"),
+    listNeighbors(db, concept.id, "dependents"),
+    listLessonSummaries(db, LEARNER_ID, concept.id),
+    listAddedExercises(db, concept.id),
   ]);
+  const progress = await getProgress(
+    db,
+    LEARNER_ID,
+    practice.map(({ id }) => id),
+  );
 
   return (
     <>
@@ -81,6 +93,14 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
         </div>
       </header>
 
+      <Lessons conceptId={concept.id} lessons={lessons} />
+
+      <PracticeSection
+        conceptId={concept.id}
+        exercises={practice}
+        progress={progress}
+      />
+
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Builds on</h2>
         {prerequisites.length > 0 ? (
@@ -103,6 +123,61 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
         </section>
       ) : null}
     </>
+  );
+}
+
+function Lessons({
+  conceptId,
+  lessons,
+}: {
+  conceptId: string;
+  lessons: LessonSummary[];
+}) {
+  const next = lessons.find(({ completed }) => !completed);
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="text-lg font-semibold">Lessons</h2>
+      {lessons.length > 0 ? (
+        <ol className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+          {lessons.map((lesson) => (
+            <li key={lesson.id} className="flex items-start gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <RichText>{lesson.objective}</RichText>
+              </div>
+              {lesson.completed && lesson.sessionId ? (
+                <Link
+                  href={`/learn/${lesson.sessionId}`}
+                  className="shrink-0 text-sm font-medium underline-offset-4 hover:underline"
+                >
+                  Done · Open
+                </Link>
+              ) : lesson.sessionId ? (
+                <span className="shrink-0 text-sm text-zinc-600 dark:text-zinc-400">
+                  Started
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {lessons.length === 0 || next ? (
+        <StartLessonButton
+          conceptId={conceptId}
+          planned={lessons.length > 0}
+          label={
+            lessons.length === 0
+              ? "Start learning"
+              : next?.sessionId
+                ? "Continue the lesson"
+                : "Start the next lesson"
+          }
+        />
+      ) : (
+        <p className="text-zinc-600 dark:text-zinc-400">
+          You have completed every lesson on this concept.
+        </p>
+      )}
+    </section>
   );
 }
 
