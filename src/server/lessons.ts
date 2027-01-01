@@ -213,7 +213,26 @@ export async function generateLesson(
   try {
     const input = await readLessonInput(db, job.lesson);
     let { cards } = job.lesson;
-    if (!cards) {
+    if (cards?.pendingRewrite) {
+      const rewritten = await runTimed("rewriteLesson", {
+        concept: input.concept,
+        prerequisites: input.prerequisites,
+        objective: input.objective,
+        earlierObjectives: input.earlierObjectives,
+        nextObjective: input.nextObjective,
+        background: input.background,
+        material: cards.rewriteMaterial ?? [],
+        elsewhere: cards.elsewhere ?? [],
+      });
+      cards = {
+        ...rewritten,
+        nextPreview: input.nextObjective === null ? null : rewritten.nextPreview,
+        corrections: [],
+      };
+      if (!(await save(cards))) {
+        return;
+      }
+    } else if (!cards) {
       cards = await writeLessonCards(input, runTimed);
       if (!(await save(cards))) {
         return;

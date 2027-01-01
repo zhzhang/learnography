@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkLessonVisuals } from "../../domain/visual";
 import { protectTypst } from "../typst-quotes";
 import {
   asJson,
@@ -67,9 +68,12 @@ export function checkLessonLength({
     nextPreview ?? "",
   ].join(" ");
   const words = countWords(text);
-  return words > MAX_DRAFT_WORDS
-    ? [`The lesson has ${words} words. The limit is ${DRAFT_WORDS}.`]
-    : [];
+  return [
+    ...(words > MAX_DRAFT_WORDS
+      ? [`The lesson has ${words} words. The limit is ${DRAFT_WORDS}.`]
+      : []),
+    ...checkLessonVisuals({ hook, cards, recap }),
+  ];
 }
 
 export const writeCards = defineTask({

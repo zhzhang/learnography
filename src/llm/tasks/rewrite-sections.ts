@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkBodyVisuals } from "../../domain/visual";
 import {
   asJson,
   checkCoverage,
@@ -66,11 +67,16 @@ ${FORMAT_RULES}`,
       const section = sections.find(({ card }) => card === i);
       return sum + countWords(`${title} ${section?.body ?? body}`);
     }, 0);
-    return words > maxWords
-      ? [
-          ...issues,
-          `sections: the cards have ${words} words together. The limit is ${maxWords}.`,
-        ]
-      : issues;
+    return [
+      ...issues,
+      ...(words > maxWords
+        ? [
+            `sections: the cards have ${words} words together. The limit is ${maxWords}.`,
+          ]
+        : []),
+      ...sections.flatMap(({ card, body }) =>
+        checkBodyVisuals(body, `sections[${card}]`),
+      ),
+    ];
   },
 });

@@ -1,0 +1,1 @@
+ALTER TABLE "exercises" ALTER COLUMN "concept_id" DROP NOT NULL;

@@ -187,9 +187,10 @@ export const exercises = pgTable(
   "exercises",
   {
     id: id(),
-    conceptId: uuid("concept_id")
-      .notNull()
-      .references(() => concepts.id, { onDelete: "cascade" }),
+    /** Null when a rewrite kept the exercise as history with no remaining concept. */
+    conceptId: uuid("concept_id").references(() => concepts.id, {
+      onDelete: "cascade",
+    }),
     lessonId: uuid("lesson_id").references(() => lessons.id, {
       onDelete: "cascade",
     }),
