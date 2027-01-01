@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   checkEdge,
+  downstreamOf,
   type Edge,
   findConcept,
   normalizeName,
@@ -92,6 +93,12 @@ describe("checkEdge", () => {
     expect(checkEdge(edge("a", "c"), edges)).toBe(null);
     expect(checkEdge(edge("new", "a"), edges)).toBe(null);
   });
+});
+
+test("downstreamOf finds everything that builds on a concept", () => {
+  const edges = [edge("c", "d"), edge("a", "b"), edge("b", "c"), edge("x", "c")];
+  expect([...downstreamOf("b", edges)].sort()).toEqual(["b", "c", "d"]);
+  expect([...downstreamOf("d", edges)]).toEqual(["d"]);
 });
 
 describe("planPrerequisites", () => {

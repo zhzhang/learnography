@@ -1,5 +1,6 @@
 import type { AnswerKey, RubricItem } from "../llm/tasks/shared";
 import type { ExerciseKind } from "./constants";
+import type { HelpView } from "./stuck";
 
 /** The same bar as mastery. */
 export const PASS_SCORE = 0.8;
@@ -172,6 +173,12 @@ export type ExerciseProgress = {
   /** The browser may ask for the worked solution. */
   canOpenSolution: boolean;
   latest: AttemptView | null;
+  /** What the app offers when the learner is stuck. */
+  help: HelpView | null;
+  /** The newest row of the history. The browser sends it back, so that the server notices a double submit or a stale tab. */
+  seen: string | null;
+  /** Grows with every change to the history. */
+  revision: number;
 };
 
 export const NO_PROGRESS: ExerciseProgress = {
@@ -179,4 +186,13 @@ export const NO_PROGRESS: ExerciseProgress = {
   passed: false,
   canOpenSolution: false,
   latest: null,
+  help: null,
+  seen: null,
+  revision: 0,
 };
+
+/** The result of an action can be newer than the page data, or older. */
+export const newerProgress = (
+  page: ExerciseProgress = NO_PROGRESS,
+  result: ExerciseProgress = NO_PROGRESS,
+): ExerciseProgress => (result.revision > page.revision ? result : page);

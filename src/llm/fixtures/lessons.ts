@@ -14,7 +14,11 @@ type SavedMark = {
   unmet: string;
   advice: string;
 };
-type SavedExercise = Exercise & { grading?: SavedMark[] };
+type SavedExercise = Exercise & {
+  grading?: SavedMark[];
+  /** The exercise to return to after a detour. */
+  variant?: SavedExercise;
+};
 type SavedConcept = {
   concepts: string[];
   lessons: {
@@ -26,16 +30,23 @@ type SavedConcept = {
 };
 
 const concepts = saved as SavedConcept[];
-const savedExercises = concepts.flatMap(({ lessons, practice }) => [
-  ...lessons.flatMap(({ exercises }) => exercises),
-  ...practice,
-]);
+const savedExercises = concepts
+  .flatMap(({ lessons, practice }) => [
+    ...lessons.flatMap(({ exercises }) => exercises),
+    ...practice,
+  ])
+  .flatMap((e) => (e.variant ? [e, e.variant] : [e]));
 
 /** The concepts that have saved lessons. */
 export const lessonConcepts = concepts.map((item) => item.concepts[0]);
 
-const toExercise = ({ grading, ...exercise }: SavedExercise): Exercise => {
+const toExercise = ({
+  grading,
+  variant,
+  ...exercise
+}: SavedExercise): Exercise => {
   void grading;
+  void variant;
   return exercise;
 };
 
@@ -78,6 +89,11 @@ export function findExercises(
   const concept = findByConcept(input.concept.title);
   if (input.replace.length > 0) {
     return undefined;
+  }
+  if (input.variantOf) {
+    const { prompt } = input.variantOf;
+    const variant = savedExercises.find((e) => e.prompt === prompt)?.variant;
+    return variant && withDesigns([toExercise(variant)]);
   }
   if (input.practice > 0) {
     const unused = (concept?.practice ?? [])

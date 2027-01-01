@@ -61,6 +61,7 @@ const request = {
   practice: 0,
   difficulty: null,
   focus: null,
+  variantOf: null,
   avoid: [],
 };
 

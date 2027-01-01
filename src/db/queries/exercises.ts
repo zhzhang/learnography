@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { ExerciseKind } from "../../domain/constants";
 import {
   type AttemptFeedback,
@@ -8,9 +8,24 @@ import {
   isCodeGraded,
   PASS_SCORE,
 } from "../../domain/grading";
+import { STALL_MS } from "../../domain/lesson";
+import {
+  type Cause,
+  type HelpView,
+  needsDiagnosis,
+  type StuckEvent,
+} from "../../domain/stuck";
+import type { Explanation } from "../../llm/tasks/reteach";
 import type { Exercise } from "../../llm/tasks/write-exercises";
-import type { Db } from "../client";
-import { attempts, exercises } from "../schema";
+import type { Db, Transaction } from "../client";
+import {
+  attempts,
+  concepts,
+  detours,
+  exercises,
+  learningSessions,
+  lessons,
+} from "../schema";
 
 /** An exercise as the browser may see it before it is graded. */
 export type ExerciseView = {
@@ -21,6 +36,8 @@ export type ExerciseView = {
   options: string[] | null;
   difficulty: number;
   hintCount: number;
+  /** Set when this is a new version of a failed exercise. */
+  variantOfId: string | null;
 };
 
 // Named one by one, because `answer_key` and `rubric` are private. Development
@@ -33,9 +50,13 @@ const publicColumns = {
   options: exercises.options,
   difficulty: exercises.difficulty,
   hintCount: sql<number>`cardinality(${exercises.hints})`.mapWith(Number),
+  variantOfId: exercises.variantOfId,
 };
 
-/** In lesson order. The core exercise is last. */
+/**
+ * In lesson order. The core exercise is last. Includes its variants, so pass the
+ * result to `currentVersions` before it is shown.
+ */
 export function listLessonExercises(
   db: Db,
   lessonId: string,
@@ -47,7 +68,7 @@ export function listLessonExercises(
     .orderBy(sql`${exercises.afterCard} asc nulls last`, asc(exercises.id));
 }
 
-/** The exercises from "Add exercises", newest first. */
+/** The exercises from "Add exercises" and their variants, newest first. */
 export function listAddedExercises(
   db: Db,
   conceptId: string,
@@ -56,7 +77,13 @@ export function listAddedExercises(
     .select(publicColumns)
     .from(exercises)
     .where(
-      and(eq(exercises.conceptId, conceptId), eq(exercises.source, "added")),
+      and(
+        eq(exercises.conceptId, conceptId),
+        or(
+          eq(exercises.source, "added"),
+          and(eq(exercises.source, "variant"), isNull(exercises.lessonId)),
+        ),
+      ),
     )
     .orderBy(desc(exercises.createdAt), asc(exercises.id));
 }
@@ -160,59 +187,220 @@ function toView(attempt: GradedAttempt): AttemptView {
   };
 }
 
-/** What the learner has done on each exercise. Exercises without attempts are left out. */
+/** Reads one row of `attempts` for the stuck policy. */
+export function toStuckEvent(row: {
+  score: number | null;
+  blank: boolean;
+  cause: Cause | null;
+  explained: boolean;
+}): StuckEvent {
+  const { score, blank, cause, explained } = row;
+  const kind =
+    score === null
+      ? "asked"
+      : score >= PASS_SCORE
+        ? "pass"
+        : blank
+          ? "blank"
+          : "miss";
+  return { kind, cause, explained };
+}
+
+type NewestDetour = {
+  id: string;
+  exerciseId: string;
+  active: boolean;
+  variantStartedAt: Date | null;
+  createdAt: Date;
+  concept: string;
+  gap: string | null;
+  sessionId: string | null;
+};
+
+/** The detours that started from these exercises, newest first. */
+function listDetoursFrom(
+  db: Db,
+  learnerId: string,
+  exerciseIds: string[],
+): Promise<NewestDetour[]> {
+  return db
+    .select({
+      id: detours.id,
+      exerciseId: detours.exerciseId,
+      active: sql<boolean>`${detours.status} = 'active'`,
+      variantStartedAt: detours.variantStartedAt,
+      createdAt: detours.createdAt,
+      concept: concepts.title,
+      gap: lessons.objective,
+      sessionId: learningSessions.id,
+    })
+    .from(detours)
+    .innerJoin(concepts, eq(concepts.id, detours.toConceptId))
+    .leftJoin(lessons, eq(lessons.id, detours.lessonId))
+    .leftJoin(
+      learningSessions,
+      and(
+        eq(learningSessions.lessonId, detours.lessonId),
+        eq(learningSessions.learnerId, learnerId),
+      ),
+    )
+    .where(
+      and(
+        eq(detours.learnerId, learnerId),
+        inArray(detours.exerciseId, exerciseIds),
+      ),
+    )
+    .orderBy(desc(detours.createdAt), desc(learningSessions.startedAt));
+}
+
+type HistoryEntry = {
+  id: string;
+  exerciseId: string;
+  kind: ExerciseKind;
+  afterCard: number | null;
+  answer: string;
+  score: number | null;
+  feedback: AttemptFeedback | null;
+  createdAt: Date;
+  cause: Cause | null;
+  gap: string | null;
+  explanation: Explanation | null;
+};
+
+function toHelp(
+  rows: HistoryEntry[],
+  detour: NewestDetour | undefined,
+  hasVariant: boolean,
+  now: Date,
+): HelpView | null {
+  const events = rows.map(({ score, feedback, cause, explanation }) =>
+    toStuckEvent({
+      score,
+      blank: feedback?.blank ?? false,
+      cause,
+      explained: explanation !== null,
+    }),
+  );
+  // A quick check has its hints and its solution instead.
+  if (rows[0].afterCard !== null || events.some((e) => e.kind === "pass")) {
+    return null;
+  }
+  if (detour?.active) {
+    const { id, concept, gap, sessionId } = detour;
+    return { kind: "detour", detourId: id, concept, gap: gap ?? "", sessionId };
+  }
+  if (
+    detour &&
+    !hasVariant &&
+    rows[rows.length - 1].createdAt <= detour.createdAt
+  ) {
+    const { variantStartedAt } = detour;
+    const writing =
+      variantStartedAt !== null &&
+      now.getTime() - variantStartedAt.getTime() <= STALL_MS;
+    return { kind: "variant", detourId: detour.id, writing };
+  }
+  if (needsDiagnosis(events)) {
+    return { kind: "needed" };
+  }
+  const latest = rows.findLast(({ feedback }) => !feedback?.blank);
+  if (latest?.explanation) {
+    return { kind: "explained", explanation: latest.explanation };
+  }
+  return latest?.cause === "slip" && latest.gap
+    ? { kind: "slip", gap: latest.gap }
+    : null;
+}
+
+/** What the learner has done on each exercise. Exercises without a history are left out. */
 export async function getProgress(
   db: Db,
   learnerId: string,
   exerciseIds: string[],
+  now = new Date(),
 ): Promise<Record<string, ExerciseProgress>> {
   if (exerciseIds.length === 0) {
     return {};
   }
-  const rows = await db
-    .select({
-      id: attempts.id,
-      exerciseId: attempts.exerciseId,
-      kind: exercises.kind,
-      answer: attempts.answerSource,
-      score: attempts.score,
-      feedback: attempts.feedback,
-    })
-    .from(attempts)
-    .innerJoin(exercises, eq(exercises.id, attempts.exerciseId))
-    .where(
-      and(
-        eq(attempts.learnerId, learnerId),
-        inArray(attempts.exerciseId, exerciseIds),
-      ),
-    )
-    .orderBy(asc(attempts.createdAt));
+  const [rows, started, variants] = await Promise.all([
+    db
+      .select({
+        id: attempts.id,
+        exerciseId: attempts.exerciseId,
+        kind: exercises.kind,
+        afterCard: exercises.afterCard,
+        answer: attempts.answerSource,
+        score: attempts.score,
+        feedback: attempts.feedback,
+        createdAt: attempts.createdAt,
+        // Without the evidence, because it can quote the answer key.
+        cause: sql<Cause | null>`${attempts.diagnosis} ->> 'cause'`,
+        gap: sql<string | null>`${attempts.diagnosis} ->> 'gap'`,
+        explanation: sql<Explanation | null>`nullif(${attempts.diagnosis} -> 'explanation', 'null'::jsonb)`,
+      })
+      .from(attempts)
+      .innerJoin(exercises, eq(exercises.id, attempts.exerciseId))
+      .where(
+        and(
+          eq(attempts.learnerId, learnerId),
+          inArray(attempts.exerciseId, exerciseIds),
+        ),
+      )
+      .orderBy(asc(attempts.createdAt)),
+    listDetoursFrom(db, learnerId, exerciseIds),
+    db
+      .select({ variantOfId: exercises.variantOfId })
+      .from(exercises)
+      .where(inArray(exercises.variantOfId, exerciseIds)),
+  ]);
 
-  const byExercise = new Map<string, GradedAttempt[]>();
-  for (const { score, feedback, ...row } of rows) {
-    if (score !== null && feedback !== null) {
-      const list = byExercise.get(row.exerciseId) ?? [];
-      list.push({ ...row, score, feedback });
-      byExercise.set(row.exerciseId, list);
-    }
+  const byExercise = new Map<string, HistoryEntry[]>();
+  for (const row of rows) {
+    byExercise.set(row.exerciseId, [
+      ...(byExercise.get(row.exerciseId) ?? []),
+      row,
+    ]);
   }
   return Object.fromEntries(
-    [...byExercise].map(([id, list]) => [
-      id,
-      {
-        attempts: list.length,
-        passed: list.some(({ score }) => score >= PASS_SCORE),
+    [...byExercise].map(([id, history]) => {
+      const graded = history.flatMap(({ score, feedback, ...row }) =>
+        score !== null && feedback !== null ? [{ ...row, score, feedback }] : [],
+      );
+      const own = started.filter(({ exerciseId }) => exerciseId === id);
+      const ended = new Set(
+        own.filter(({ active }) => !active).map((detour) => detour.id),
+      );
+      const progress: ExerciseProgress = {
+        attempts: graded.length,
+        passed: graded.some(({ score }) => score >= PASS_SCORE),
         canOpenSolution: canOpenSolution(
-          list.map(({ score, feedback }) => ({ score, blank: feedback.blank })),
+          graded.map(({ score, feedback }) => ({
+            score,
+            blank: feedback.blank,
+          })),
         ),
-        latest: toView(list[list.length - 1]),
-      },
-    ]),
+        latest:
+          graded.length > 0 ? toView(graded[graded.length - 1]) : null,
+        help: toHelp(
+          history,
+          own[0],
+          variants.some(({ variantOfId }) => variantOfId === id),
+          now,
+        ),
+        seen: history[history.length - 1].id,
+        revision:
+          history.length +
+          history.filter(({ cause }) => cause !== null).length +
+          graded.filter(({ feedback }) => feedback.dispute !== null).length +
+          ended.size,
+      };
+      return [id, progress];
+    }),
   );
 }
 
 export async function insertAttempt(
-  db: Db,
+  db: Db | Transaction,
   attempt: {
     learnerId: string;
     exerciseId: string;
@@ -222,7 +410,10 @@ export async function insertAttempt(
     hintsUsed: number;
   },
 ): Promise<void> {
-  await db.insert(attempts).values(attempt);
+  // Not `now()`, which is when the transaction started to wait for its lock.
+  await db
+    .insert(attempts)
+    .values({ ...attempt, createdAt: sql`clock_timestamp()` });
 }
 
 export async function getAttempt(
@@ -237,14 +428,14 @@ export async function getAttempt(
   return row ?? null;
 }
 
-/** Saves the result of a dispute, unless the attempt already has one. */
+/** Saves the result of a dispute. False when the attempt already has one. */
 export async function updateDisputedAttempt(
-  db: Db,
+  db: Db | Transaction,
   id: string,
   score: number,
   feedback: AttemptFeedback,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const updated = await db
     .update(attempts)
     .set({ score, feedback })
     .where(
@@ -252,5 +443,7 @@ export async function updateDisputedAttempt(
         eq(attempts.id, id),
         sql`${attempts.feedback} -> 'dispute' = 'null'::jsonb`,
       ),
-    );
+    )
+    .returning({ id: attempts.id });
+  return updated.length > 0;
 }

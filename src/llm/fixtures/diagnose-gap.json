@@ -1,15 +1,172 @@
-{
-  "evidence": "Both attempts find a limit in $H$ and never ask whether it lies in $M$.",
-  "cause": "prerequisite",
-  "gap": "Use that a set is closed to show that it contains the limit of a sequence.",
-  "existingConceptId": null,
-  "newConcept": {
-    "title": "Closed Set",
-    "aliases": [
-      "closed subset"
+[
+  {
+    "for": [
+      "Hilbert Space"
     ],
-    "summary": "A subset of a metric space that contains the limit of each of its convergent sequences.",
-    "level": "undergrad",
-    "domain": "real analysis"
+    "when": "(know|understand|sure|mean)[\\s\\S]*closed|closed[\\s\\S]*mean",
+    "output": {
+      "evidence": "The attempts find a limit in $H$ and never ask whether it lies in $M$.",
+      "cause": "prerequisite",
+      "gap": "Use that a set is closed to show that it contains the limit of a sequence.",
+      "existingConceptId": null,
+      "newConcept": {
+        "title": "Closed Set",
+        "aliases": [
+          "closed subset"
+        ],
+        "summary": "A subset of a metric space that contains the limit of each of its convergent sequences.",
+        "level": "undergrad",
+        "domain": "real analysis"
+      }
+    }
+  },
+  {
+    "for": [
+      "Hilbert Space"
+    ],
+    "when": "closed",
+    "output": {
+      "evidence": "The answer puts a limit in $M$ but never says why the sequence has one.",
+      "cause": "current_concept",
+      "gap": "Say what completeness adds to an inner product space.",
+      "existingConceptId": null,
+      "newConcept": null
+    }
+  },
+  {
+    "for": [
+      "Hilbert Space"
+    ],
+    "when": "",
+    "output": {
+      "evidence": "The attempts find a limit in $H$ and never ask whether it lies in $M$.",
+      "cause": "prerequisite",
+      "gap": "Use that a set is closed to show that it contains the limit of a sequence.",
+      "existingConceptId": null,
+      "newConcept": {
+        "title": "Closed Set",
+        "aliases": [
+          "closed subset"
+        ],
+        "summary": "A subset of a metric space that contains the limit of each of its convergent sequences.",
+        "level": "undergrad",
+        "domain": "real analysis"
+      }
+    }
+  },
+  {
+    "for": [
+      "Closed Set"
+    ],
+    "when": "closed",
+    "output": {
+      "evidence": "The answer repeats the word and never takes a sequence.",
+      "cause": "current_concept",
+      "gap": "Start a proof that a set is closed from an arbitrary convergent sequence in it.",
+      "existingConceptId": null,
+      "newConcept": null
+    }
+  },
+  {
+    "for": [
+      "Closed Set"
+    ],
+    "when": "",
+    "output": {
+      "evidence": "The attempts never say what it means that a sequence has a limit.",
+      "cause": "prerequisite",
+      "gap": "State what it means for a sequence to converge, and prove a limit from the definition.",
+      "existingConceptId": null,
+      "newConcept": {
+        "title": "Limit of a Sequence",
+        "aliases": [
+          "sequence limit"
+        ],
+        "summary": "The point $L$ such that for every $\\varepsilon > 0$, all terms of the sequence from some index on are within $\\varepsilon$ of $L$.",
+        "level": "undergrad",
+        "domain": "real analysis"
+      }
+    }
+  },
+  {
+    "for": [
+      "Limit of a Sequence"
+    ],
+    "when": "",
+    "output": {
+      "evidence": "The attempts do not connect $N$ to $\\varepsilon$.",
+      "cause": "current_concept",
+      "gap": "Choose the index $N$ after the number $\\varepsilon$ is given.",
+      "existingConceptId": null,
+      "newConcept": null
+    }
+  },
+  {
+    "for": [
+      "Limit of a Sequence"
+    ],
+    "when": "",
+    "output": {
+      "evidence": "The attempts do not read $|x_n - L|$ as a distance.",
+      "cause": "prerequisite",
+      "gap": "Solve equations such as $|x - a| = d$ by reading absolute value as distance.",
+      "existingConceptId": null,
+      "newConcept": {
+        "title": "Absolute Value",
+        "aliases": [
+          "modulus of a real number"
+        ],
+        "summary": "The distance $|x|$ of a real number $x$ from zero.",
+        "level": "middle",
+        "domain": "arithmetic"
+      }
+    }
+  },
+  {
+    "for": [
+      "Absolute Value"
+    ],
+    "when": "distance[\\s\\S]*=\\s*-\\s*[13-9]",
+    "output": {
+      "evidence": "The method and the first solution are right. Only the last subtraction is wrong.",
+      "cause": "slip",
+      "gap": "Check the calculation of the second solution.",
+      "existingConceptId": null,
+      "newConcept": null
+    }
+  },
+  {
+    "for": [
+      "Absolute Value"
+    ],
+    "when": "negative",
+    "output": {
+      "evidence": "The learner says that negative numbers are unclear.",
+      "cause": "prerequisite",
+      "gap": "Place negative numbers on the number line.",
+      "existingConceptId": null,
+      "newConcept": {
+        "title": "Negative Number",
+        "aliases": [
+          "number below zero"
+        ],
+        "summary": "A number less than zero, to the left of $0$ on the number line.",
+        "level": "middle",
+        "domain": "arithmetic"
+      }
+    }
+  },
+  {
+    "for": [
+      "Absolute Value"
+    ],
+    "when": "",
+    "output": {
+      "evidence": "The answers use only one direction.",
+      "cause": "current_concept",
+      "gap": "Read $|x - a|$ as the distance between $x$ and $a$, in both directions.",
+      "existingConceptId": null,
+      "newConcept": null
+    }
   }
-}
+]

@@ -25,8 +25,8 @@ import {
 } from "../domain/constants";
 import type { AttemptFeedback } from "../domain/grading";
 import type { StoredCards } from "../domain/lesson";
+import type { StoredDiagnosis } from "../domain/stuck";
 import type { AnswerKey, RubricItem } from "../llm/tasks/shared";
-import type { Diagnosis } from "../llm/tasks/diagnose-gap";
 
 // Every table has RLS enabled and no policies. That closes Supabase's public
 // Data API. The server connects as the table owner, which bypasses RLS.
@@ -197,6 +197,8 @@ export const exercises = pgTable(
     lessonId: uuid("lesson_id").references(() => lessons.id, {
       onDelete: "cascade",
     }),
+    /** For a variant, the failed exercise that it replaces. */
+    variantOfId: uuid("variant_of_id"),
     kind: exerciseKind("kind").notNull(),
     source: exerciseSource("source").notNull(),
     /** For a quick check, the 0-based card that it follows. */
@@ -217,6 +219,17 @@ export const exercises = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    foreignKey({
+      columns: [t.variantOfId],
+      foreignColumns: [t.id],
+      name: "exercises_variant_of_id_fk",
+    }).onDelete("cascade"),
+    // Two jobs must not write two variants of one exercise.
+    unique("exercises_variant_of_id_key").on(t.variantOfId),
+    check(
+      "exercises_variant_matches_source",
+      sql`(${t.source} = 'variant') = (${t.variantOfId} is not null)`,
+    ),
     index("exercises_concept_id_idx").on(t.conceptId),
     index("exercises_lesson_id_idx").on(t.lessonId),
     check("exercises_difficulty_range", sql`${t.difficulty} between 1 and 5`),
@@ -233,10 +246,13 @@ export const attempts = pgTable(
       .references(() => exercises.id, { onDelete: "cascade" }),
     /** What the learner submitted: Typst, a number or an option index. */
     answerSource: text("answer_source").notNull(),
-    /** 0 to 1, computed by code. Null until graded. */
+    /**
+     * 0 to 1, computed by code. Null when the learner asked for help instead of
+     * submitting. The answer is then the unfinished draft.
+     */
     score: real("score"),
     feedback: jsonb("feedback").$type<AttemptFeedback>(),
-    diagnosis: jsonb("diagnosis").$type<Diagnosis>(),
+    diagnosis: jsonb("diagnosis").$type<StoredDiagnosis>(),
     hintsUsed: smallint("hints_used").notNull().default(0),
     createdAt: createdAt(),
   },
@@ -294,8 +310,14 @@ export const detours = pgTable(
     lessonId: uuid("lesson_id").references(() => lessons.id, {
       onDelete: "set null",
     }),
+    /** The detour whose lesson has the failed exercise, if any. */
     parentDetourId: uuid("parent_detour_id"),
     status: detourStatus("status").notNull().default("active"),
+    /**
+     * When the job that writes the variant last made progress. Null when no job
+     * runs. The variant itself is the exercise with this `variant_of_id`.
+     */
+    variantStartedAt: timestamptz("variant_started_at"),
     createdAt: createdAt(),
     completedAt: timestamptz("completed_at"),
   },
@@ -305,6 +327,10 @@ export const detours = pgTable(
       foreignColumns: [t.id],
       name: "detours_parent_detour_id_fk",
     }).onDelete("cascade"),
+    // A double submit or a second tab must not open the same detour twice.
+    uniqueIndex("detours_one_active_per_exercise")
+      .on(t.learnerId, t.exerciseId)
+      .where(sql`${t.status} = 'active'`),
     index("detours_learner_id_idx").on(t.learnerId),
     index("detours_exercise_id_idx").on(t.exerciseId),
     index("detours_from_concept_id_idx").on(t.fromConceptId),

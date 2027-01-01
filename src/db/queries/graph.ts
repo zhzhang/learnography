@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { LearnerConceptState } from "../../domain/constants";
 import {
+  dependsOn,
+  downstreamOf,
   findConcept,
   normalizeName,
   planPrerequisites,
@@ -9,10 +11,8 @@ import {
   toSlug,
 } from "../../domain/graph";
 import type { ConceptProposal } from "../../llm/tasks/shared";
-import type { Db } from "../client";
+import type { Db, Transaction } from "../client";
 import { conceptEdges, concepts, goals, learnerConcepts } from "../schema";
-
-type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** Any fixed number works, as long as nothing else takes the same lock. */
 export const GRAPH_LOCK = 7_275_001;
@@ -22,7 +22,7 @@ export const GRAPH_LOCK = 7_275_001;
  * inserts that are valid separately could create a duplicate or a cycle.
  */
 function withGraphLock<T>(
-  db: Db,
+  db: Db | Transaction,
   change: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
@@ -87,6 +87,69 @@ export function insertSeedTarget(
   });
 }
 
+async function insertPlan(
+  tx: Transaction,
+  plan: Pick<
+    ReturnType<typeof planPrerequisites<ConceptProposal>>,
+    "concepts" | "edges"
+  >,
+): Promise<void> {
+  if (plan.concepts.length > 0) {
+    await tx
+      .insert(concepts)
+      .values(plan.concepts.map((c) => ({ id: c.id, ...toRow(c) })));
+  }
+  if (plan.edges.length > 0) {
+    await tx.insert(conceptEdges).values(plan.edges);
+  }
+}
+
+/**
+ * Finds or creates the concept that a detour goes to, and connects it. Returns
+ * null when the graph rules do not allow it upstream of `conceptId`.
+ */
+export function insertDetourTarget(
+  db: Db | Transaction,
+  conceptId: string,
+  proposal: PrerequisiteProposal<ConceptProposal>,
+): Promise<Concept | null> {
+  return withGraphLock(db, async (tx) => {
+    const existing = await listConcepts(tx);
+    const edges = await tx.select().from(conceptEdges);
+    const match =
+      existing.find(({ id }) => id === proposal.existingConceptId) ??
+      (proposal.newConcept && findConcept(proposal.newConcept, existing));
+    if (
+      match &&
+      match.id !== conceptId &&
+      dependsOn(conceptId, match.id, edges)
+    ) {
+      // Already upstream. A direct edge would only repeat the longer path.
+      return match;
+    }
+
+    const plan = planPrerequisites({
+      conceptId,
+      proposals: [proposal],
+      concepts: existing,
+      edges,
+      createId: () => crypto.randomUUID(),
+    });
+    for (const { name, problem } of plan.rejected) {
+      console.warn(`Skipped the detour to "${name}": ${problem}`);
+    }
+    if (plan.edges.length === 0) {
+      return null;
+    }
+    await insertPlan(tx, plan);
+    const [target] = await tx
+      .select()
+      .from(concepts)
+      .where(eq(concepts.id, plan.edges[0].prerequisiteId));
+    return target;
+  });
+}
+
 /**
  * Adds the prerequisites of a concept and marks it expanded. Does nothing when a
  * parallel request expanded the concept first.
@@ -113,14 +176,7 @@ export function insertPrerequisites(
       edges: await tx.select().from(conceptEdges),
       createId: () => crypto.randomUUID(),
     });
-    if (plan.concepts.length > 0) {
-      await tx
-        .insert(concepts)
-        .values(plan.concepts.map((c) => ({ id: c.id, ...toRow(c) })));
-    }
-    if (plan.edges.length > 0) {
-      await tx.insert(conceptEdges).values(plan.edges);
-    }
+    await insertPlan(tx, plan);
     await tx
       .update(concepts)
       .set({ expandedAt: sql`now()` })
@@ -168,6 +224,22 @@ export async function getConcept(
     )
     .where(eq(concepts.id, conceptId));
   return row ? { ...row.concept, state: row.state ?? "unknown" } : null;
+}
+
+/** What a diagnosis may and may not name as a prerequisite of a concept. */
+export async function splitByDirection(
+  db: Db,
+  conceptId: string,
+): Promise<{ existing: Concept[]; downstream: Concept[] }> {
+  const [all, edges] = await Promise.all([
+    listConcepts(db),
+    db.select().from(conceptEdges),
+  ]);
+  const later = downstreamOf(conceptId, edges);
+  return {
+    existing: all.filter(({ id }) => !later.has(id)),
+    downstream: all.filter(({ id }) => later.has(id)),
+  };
 }
 
 export type ActiveGoal = { conceptId: string; title: string };
