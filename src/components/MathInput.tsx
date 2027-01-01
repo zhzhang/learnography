@@ -17,7 +17,7 @@ const FIELD_CLASS =
 
 const MODES: { mode: MathInputMode; label: string }[] = [
   { mode: "formula", label: "Formula" },
-  { mode: "proof", label: "Proof" },
+  { mode: "proof", label: "Text and formulas" },
 ];
 
 export type MathInputProps = {
@@ -27,6 +27,8 @@ export type MathInputProps = {
   onChange: (value: string) => void;
   /** Receives Typst source that has compiled. */
   onSubmit: (typstSource: string) => void;
+  /** True while the last submission is being graded. */
+  pending?: boolean;
 };
 
 export function MathInput({
@@ -35,6 +37,7 @@ export function MathInput({
   onModeChange,
   onChange,
   onSubmit,
+  pending = false,
 }: MathInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -61,7 +64,7 @@ export function MathInput({
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (compile.status === "ready") {
+        if (compile.status === "ready" && !pending) {
           onSubmit(toTypstSource(mode, value));
         }
       }}
@@ -100,7 +103,7 @@ export function MathInput({
       </div>
 
       <label className="flex flex-col gap-2 text-sm font-medium">
-        {mode === "formula" ? "Formula" : "Proof"}
+        Your answer
         {mode === "formula" ? (
           <input
             ref={inputRef}
@@ -127,7 +130,7 @@ export function MathInput({
 
       <button
         type="submit"
-        disabled={compile.status !== "ready"}
+        disabled={compile.status !== "ready" || pending}
         className="self-start rounded-full bg-foreground px-5 py-2 text-sm font-medium text-background disabled:cursor-not-allowed disabled:opacity-40"
       >
         Submit

@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { MissingFixtureError } from "@/llm/fixtures";
-import { LlmOutputError, runTask } from "@/llm/run";
+import { runTask } from "@/llm/run";
 import { conceptProposal } from "@/llm/tasks/shared";
 import { validateOutput } from "@/llm/validate";
+import { explainError } from "@/server/action-result";
 import { seedGraph } from "@/server/seed";
 
 const MAX_SEED_LENGTH = 200;
@@ -55,7 +55,7 @@ async function submitText(seed: string): Promise<SeedState> {
     const target = await seedGraph({ seedText: seed, proposal: candidates[0] });
     conceptId = target.id;
   } catch (error) {
-    return { ...state, error: explain(error) };
+    return { ...state, error: explainError("seed the graph", error) };
   }
   redirect(`/concepts/${conceptId}`);
 }
@@ -79,18 +79,7 @@ async function submitChoice(
     const target = await seedGraph({ seedText: parsed.data.seed, proposal });
     conceptId = target.id;
   } catch (error) {
-    return { ...parsed.data, error: explain(error) };
+    return { ...parsed.data, error: explainError("seed the graph", error) };
   }
   redirect(`/concepts/${conceptId}`);
-}
-
-function explain(error: unknown): string {
-  console.error("Could not seed the graph:", error);
-  if (error instanceof MissingFixtureError) {
-    return error.message;
-  }
-  if (error instanceof LlmOutputError) {
-    return "The model gave an unusable answer twice. Try again.";
-  }
-  return "Something went wrong. The server log has the details. Try again.";
 }

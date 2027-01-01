@@ -1,5 +1,4 @@
 import {
-  afterAll,
   beforeAll,
   beforeEach,
   describe,
@@ -7,10 +6,8 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { Glob } from "bun";
 import { sql } from "drizzle-orm";
-import postgres from "postgres";
-import { connect, type Db } from "@/db/client";
+import type { Db } from "@/db/client";
 import {
   getGraphMap,
   GRAPH_LOCK,
@@ -26,11 +23,7 @@ import { type Edge, SEED_LIMITS } from "@/domain/graph";
 import { runTask } from "@/llm/run";
 import type { ConceptProposal } from "@/llm/tasks/shared";
 import { seedGraph } from "@/server/seed";
-
-// Each run uses its own temporary database on this server. The tests never read
-// DATABASE_URL, because Bun loads it from .env and it can be a real database.
-const server = process.env.TEST_DATABASE_URL;
-const MIGRATIONS = `${import.meta.dir}/../supabase/migrations`;
+import { server, useTestDb } from "./test-db";
 
 const proposal = (title: string, ...aliases: string[]): ConceptProposal => ({
   title,
@@ -64,32 +57,10 @@ function isAcyclic(edges: Edge[]): boolean {
 }
 
 describe.skipIf(!server)("seeding, on Postgres", () => {
-  const name = `learnography_test_${crypto.randomUUID().replaceAll("-", "")}`;
-  const originalMode = process.env.LLM_MODE;
-  let admin: postgres.Sql;
+  const getTestDb = useTestDb();
   let db: Db;
-
-  beforeAll(async () => {
-    process.env.LLM_MODE = "fixture";
-    admin = postgres(server!, { max: 1 });
-    await admin.unsafe(`create database ${name}`);
-    const url = new URL(server!);
-    url.pathname = `/${name}`;
-    db = connect(url.href);
-    for (const file of [...new Glob("*.sql").scanSync(MIGRATIONS)].sort()) {
-      await db.$client.file(`${MIGRATIONS}/${file}`);
-    }
-  });
-
-  afterAll(async () => {
-    if (originalMode === undefined) {
-      delete process.env.LLM_MODE;
-    } else {
-      process.env.LLM_MODE = originalMode;
-    }
-    await db.$client.end();
-    await admin.unsafe(`drop database ${name}`);
-    await admin.end();
+  beforeAll(() => {
+    db = getTestDb();
   });
 
   beforeEach(async () => {

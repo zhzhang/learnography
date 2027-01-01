@@ -64,3 +64,9 @@ test("validateOutput names the field with the problem", () => {
   expect(issues).toHaveLength(1);
   expect(issues[0]).toStartWith("cards[1].body: ");
 });
+
+test("validateOutput skips verbatim fields at any depth", () => {
+  const output = { items: [{ quote: "$a$ costs $5", note: "$x$" }] };
+  expect(validateOutput(output)).toHaveLength(1);
+  expect(validateOutput(output, "", ["quote"])).toEqual([]);
+});

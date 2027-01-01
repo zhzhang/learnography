@@ -22,7 +22,10 @@ export const verifyLesson = defineTask({
       .array(
         z.object({
           card: z.int().describe("0-based index of the card."),
-          problem: z.string().min(1),
+          problem: z
+            .string()
+            .min(1)
+            .describe("What was wrong, in one sentence that the learner reads."),
           replacement: z.string().min(1).describe("The whole corrected body."),
         }),
       )
@@ -46,7 +49,9 @@ export const verifyLesson = defineTask({
   instructions: `You check a STEM lesson that another author wrote.
 
 - Report a card only for a mathematical or factual error, a missing hypothesis, an undefined symbol, or an unproved theorem without a label. Do not report style.
-- Solve every exercise yourself, from scratch. You are not given the answer key.
+- The first and the last card are the introduction and the recap. Hold them to the same standard.
+- A replacement keeps what was right, stays as short as the original, and contains no comments about the change.
+- Solve every exercise yourself, from scratch. You are not given the answer key. Write each solution in full, as a strong student would submit it, with every step that the prompt asks for.
 - If an exercise is ambiguous or has no valid answer, say so in "problem".
 
 ${RIGOR_RULES}

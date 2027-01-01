@@ -111,7 +111,7 @@ function findIssues<I, O>(
   input: I,
 ): string[] {
   return [
-    ...validateOutput(output),
+    ...validateOutput(output, "", definition.verbatim),
     ...(definition.check?.(output, input) ?? []),
   ];
 }

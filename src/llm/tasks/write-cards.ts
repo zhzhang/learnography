@@ -48,7 +48,8 @@ export const writeCards = defineTask({
 - Teach only the given objective.
 - Write a hook, then 3 to 5 short cards, a recap, and a preview of the next lesson. Each card makes one point.
 - Aim for 550 words in total and never exceed ${MAX_WORDS}.
-- Do not include exercises. They are written separately.
+- Build on the earlier objectives instead of repeating them.
+- Do not include exercises or questions to answer. They are written separately.
 
 ${RIGOR_RULES}
 

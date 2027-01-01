@@ -3,8 +3,10 @@ import { MockLanguageModelV4 } from "ai/test";
 import type { LlmCallRecord } from "@/db/queries/llm-calls";
 import { MissingFixtureError } from "@/llm/fixtures";
 import expandGraphCases from "@/llm/fixtures/expand-graph.json";
+import saved from "@/llm/fixtures/lessons.json";
 import resolveSeedCases from "@/llm/fixtures/resolve-seed.json";
 import { LlmOutputError, runTask } from "@/llm/run";
+import { validateOutput } from "@/llm/validate";
 import type { Exercise } from "@/llm/tasks/write-exercises";
 
 const originalMode = process.env.LLM_MODE;
@@ -172,6 +174,16 @@ describe("runTask, fixture", () => {
     process.env.LLM_MODE = "fixture";
   });
 
+  const request = {
+    quickChecks: 3,
+    core: 1,
+    practice: 0,
+    difficulty: null,
+    focus: null,
+    avoid: [],
+    replace: [],
+  };
+
   const publicPart = ({ key, kind, prompt, options }: Exercise) => ({
     key,
     kind,
@@ -204,8 +216,7 @@ describe("runTask, fixture", () => {
       concept,
       objective: plan.objectives[0],
       cards,
-      request: "2 quick checks and 1 core exercise",
-      avoid: [],
+      ...request,
     });
     const verified = await runTask("verifyLesson", {
       concept,
@@ -230,6 +241,38 @@ describe("runTask, fixture", () => {
       existing: [],
     });
     expect(diagnosis.cause).toBe("prerequisite");
+  });
+
+  test.each(
+    saved.flatMap(({ concepts, lessons, practice }) =>
+      [...lessons.flatMap(({ exercises }) => exercises), ...practice].map(
+        (exercise) => [concepts[0], exercise.prompt, exercise] as const,
+      ),
+    ),
+  )("has a usable exercise: %s, %s", (_concept, _prompt, exercise) => {
+    const issues = validateOutput(exercise, "", ["accepts", "onDispute"]);
+    expect(issues).toEqual([]);
+  });
+
+  test.each(
+    saved.flatMap(({ concepts, lessons }) =>
+      lessons.map((lesson) => [concepts[0], lesson] as const),
+    ),
+  )("has a usable lesson on %s", async (title, lesson) => {
+    const cards = await runTask("writeCards", {
+      concept: { ...concept, title },
+      objective: lesson.objective,
+      earlierObjectives: [],
+      nextObjective: null,
+      background: "",
+      gap: null,
+    });
+    await runTask("writeExercises", {
+      concept: { ...concept, title },
+      objective: lesson.objective,
+      cards: cards.cards,
+      ...request,
+    });
   });
 
   test.each(resolveSeedCases.flatMap((item) => item.for))(
@@ -263,15 +306,9 @@ describe("runTask, fixture", () => {
   test("verifyLesson refuses input that contains an answer key", async () => {
     const { exercises } = await runTask("writeExercises", {
       concept,
-      objective: "x",
-      cards: [
-        { title: "a", body: "a" },
-        { title: "b", body: "b" },
-        { title: "c", body: "c" },
-        { title: "d", body: "d" },
-      ],
-      request: "x",
-      avoid: [],
+      objective: saved[1].lessons[0].objective,
+      cards: saved[1].lessons[0].cards.cards,
+      ...request,
     });
     const error = await runTask("verifyLesson", {
       concept,

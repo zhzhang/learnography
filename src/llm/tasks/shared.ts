@@ -10,6 +10,8 @@ export type TaskDefinition<Input, Output> = {
   prompt: (input: Input) => string;
   /** Rules that the schema cannot express. Returns one message per problem. */
   check?: (output: Output, input: Input) => string[];
+  /** Output fields that copy the learner's Typst, so they are not Markdown. */
+  verbatim?: string[];
 };
 
 /** Infers the input and output types of a task from its schemas. */

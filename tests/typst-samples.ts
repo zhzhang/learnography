@@ -33,5 +33,3 @@ export const INVALID: Sample = {
   mode: "proof",
   value: "This line is fine.\n\nThis one is not: $ frac(1, $",
 };
-
-export const SAMPLES = [FRACTION, INNER_PRODUCT, INDUCTION, INVALID];

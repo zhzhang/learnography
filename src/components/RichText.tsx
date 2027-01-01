@@ -34,3 +34,12 @@ export function RichText({ children }: { children: string }) {
     </Markdown>
   );
 }
+
+/** RichText with the spacing of a text, for more than one paragraph. */
+export function RichTextBlock({ children }: { children: string }) {
+  return (
+    <div className="rich-text">
+      <RichText>{children}</RichText>
+    </div>
+  );
+}

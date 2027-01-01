@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { diagnoseGap } from "@/llm/tasks/diagnose-gap";
 import { expandGraph } from "@/llm/tasks/expand-graph";
-import { gradeAnswer } from "@/llm/tasks/grade-answer";
+import { gradeAnswer, regradeAnswer } from "@/llm/tasks/grade-answer";
 import { resolveSeed } from "@/llm/tasks/resolve-seed";
 import { writeCards } from "@/llm/tasks/write-cards";
-import { type Exercise, writeExercises } from "@/llm/tasks/write-exercises";
+import {
+  type Exercise,
+  type RejectedExercise,
+  writeExercises,
+} from "@/llm/tasks/write-exercises";
 
 const concept = { title: "Limit", summary: "s", level: "undergrad" as const };
 const field = { id: "field-id", title: "Field", aliases: [] };
@@ -70,8 +74,13 @@ describe("writeExercises", () => {
     concept,
     objective: "o",
     cards: [{ title: "t", body: "b" }],
-    request: "1 quick check",
-    avoid: [],
+    quickChecks: 1,
+    core: 0,
+    practice: 0,
+    difficulty: null,
+    focus: null,
+    avoid: [] as string[],
+    replace: [] as RejectedExercise[],
   };
   const valid: Exercise = {
     key: "q1",
@@ -91,6 +100,14 @@ describe("writeExercises", () => {
   };
   const check = (...exercises: Exercise[]) =>
     writeExercises.check!({ exercises }, input);
+  const core: Exercise = {
+    ...valid,
+    key: "core",
+    kind: "proof",
+    options: null,
+    afterCard: null,
+    rubric: [{ id: "r1", criterion: "c", points: 1 }],
+  };
 
   test("accepts a valid quick check", () => {
     expect(check(valid)).toEqual([]);
@@ -102,9 +119,51 @@ describe("writeExercises", () => {
       check({ ...valid, answerKey: { ...key, correctOption: 2 } }),
     ).toHaveLength(1);
     expect(check({ ...valid, kind: "numeric", options: null })).toHaveLength(1);
-    expect(check({ ...valid, kind: "proof", options: null })).toHaveLength(1);
+    expect(check({ ...valid, kind: "proof", options: null })).toEqual([
+      expect.stringContaining("rubric"),
+      expect.stringContaining("a quick check cannot be proof"),
+    ]);
     expect(check({ ...valid, afterCard: 1 })).toHaveLength(1);
-    expect(check(valid, valid)).toHaveLength(1);
+    expect(check(valid, valid)).toHaveLength(2);
+  });
+
+  test("rejects a wrong number of exercises", () => {
+    const lesson = { ...input, core: 1 };
+    const run = (...exercises: Exercise[]) =>
+      writeExercises.check!({ exercises }, lesson);
+    expect(run(valid, core)).toEqual([]);
+    expect(run(valid)).toEqual([expect.stringContaining("expected 1 with")]);
+    expect(run(core)).toEqual([
+      expect.stringContaining("expected 1 quick checks"),
+    ]);
+  });
+
+  test("rejects a core exercise that code would grade", () => {
+    const issues = writeExercises.check!(
+      { exercises: [valid, { ...valid, key: "core", afterCard: null }] },
+      { ...input, core: 1 },
+    );
+    expect(issues).toEqual([expect.stringContaining("core exercise")]);
+  });
+
+  test("rejects a prompt that was used before", () => {
+    const issues = writeExercises.check!(
+      { exercises: [valid] },
+      { ...input, avoid: ["p"] },
+    );
+    expect(issues).toEqual([expect.stringContaining("repeats")]);
+  });
+
+  test("a replacement keeps its key and its card", () => {
+    const old = { key: "q1", kind: valid.kind, prompt: "old", problem: "x" };
+    const replace = (afterCard: number | null, ...exercises: Exercise[]) =>
+      writeExercises.check!(
+        { exercises },
+        { ...input, core: 1, replace: [{ ...old, afterCard }] },
+      );
+    expect(replace(0, valid)).toEqual([]);
+    expect(replace(null, valid)).toHaveLength(1);
+    expect(replace(0, { ...valid, key: "q2" })).toHaveLength(2);
   });
 });
 
@@ -125,6 +184,14 @@ test("gradeAnswer must mark each rubric item exactly once", () => {
   expect(check("r1")).toHaveLength(1);
   expect(check("r1", "r2", "r2")).toHaveLength(1);
   expect(check("r1", "r2", "r3")).toHaveLength(1);
+
+  const regrade = (...ids: string[]) =>
+    regradeAnswer.check!(
+      { items: ids.map((id) => ({ ...item(id), quote: null })), feedback: "f" },
+      { ...input, firstGrade: [], objection: null },
+    );
+  expect(regrade("r1", "r2")).toEqual([]);
+  expect(regrade("r1")).toHaveLength(1);
 });
 
 test("diagnoseGap names a concept only for a prerequisite gap", () => {

@@ -5,7 +5,7 @@ import {
   INDUCTION,
   INNER_PRODUCT,
   INVALID,
-} from "@/app/_spike/samples";
+} from "./typst-samples";
 import {
   insertSnippet,
   MATH_SNIPPETS,

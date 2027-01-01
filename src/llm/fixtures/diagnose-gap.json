@@ -1,15 +1,15 @@
 {
-  "evidence": "Both attempts treat the mixed terms as equal and ignore the complex conjugate.",
+  "evidence": "Both attempts find a limit in $H$ and never ask whether it lies in $M$.",
   "cause": "prerequisite",
-  "gap": "Use conjugate symmetry to expand an inner product of sums.",
+  "gap": "Use that a set is closed to show that it contains the limit of a sequence.",
   "existingConceptId": null,
   "newConcept": {
-    "title": "Inner Product",
+    "title": "Closed Set",
     "aliases": [
-      "scalar product"
+      "closed subset"
     ],
-    "summary": "A map $\\langle \\cdot, \\cdot \\rangle$ on a vector space that is linear in one argument, conjugate symmetric and positive definite.",
+    "summary": "A subset of a metric space that contains the limit of each of its convergent sequences.",
     "level": "undergrad",
-    "domain": "linear algebra"
+    "domain": "real analysis"
   }
 }

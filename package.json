@@ -10,7 +10,8 @@
     "lint": "eslint",
     "test": "bun test",
     "db:generate": "drizzle-kit generate",
-    "llm:check": "bun scripts/llm-check.ts"
+    "llm:check": "bun scripts/llm-check.ts",
+    "lessons:check": "bun scripts/lessons-check.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.129",

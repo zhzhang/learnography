@@ -124,17 +124,28 @@ export function validateRichText(markdown: string): string[] {
   return [...issues, ...formulas.flatMap(validateFormula)];
 }
 
-/** Validates every string in a task's output, at any depth. */
-export function validateOutput(value: unknown, path = ""): string[] {
+/**
+ * Validates every string in a task's output, at any depth. Fields named in
+ * `verbatim` are skipped, because they are not Markdown.
+ */
+export function validateOutput(
+  value: unknown,
+  path = "",
+  verbatim: string[] = [],
+): string[] {
   if (typeof value === "string") {
     return validateRichText(value).map((issue) => `${path}: ${issue}`);
   }
   if (Array.isArray(value)) {
-    return value.flatMap((item, i) => validateOutput(item, `${path}[${i}]`));
+    return value.flatMap((item, i) => 
+      validateOutput(item, `${path}[${i}]`, verbatim),
+    );
   }
   if (value !== null && typeof value === "object") {
     return Object.entries(value).flatMap(([key, item]) =>
-      validateOutput(item, path ? `${path}.${key}` : key),
+      verbatim.includes(key)
+        ? []
+        : validateOutput(item, path ? `${path}.${key}` : key, verbatim),
     );
   }
   return [];
