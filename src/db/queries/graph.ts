@@ -12,7 +12,16 @@ import {
 } from "../../domain/graph";
 import type { ConceptProposal } from "../../llm/tasks/shared";
 import type { Db, Transaction } from "../client";
-import { conceptEdges, concepts, goals, learnerConcepts } from "../schema";
+import {
+  conceptEdges,
+  concepts,
+  detours,
+  exercises,
+  goals,
+  learnerConcepts,
+  lessons,
+} from "../schema";
+import type { RewritePlan } from "../../domain/refactor";
 
 /** Any fixed number works, as long as nothing else takes the same lock. */
 export const GRAPH_LOCK = 7_275_001;
@@ -26,9 +35,14 @@ function withGraphLock<T>(
   change: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${GRAPH_LOCK})`);
+    await lockGraph(tx);
     return change(tx);
   });
+}
+
+/** Holds the graph lock on a transaction that is already open. */
+export async function lockGraph(tx: Transaction): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${GRAPH_LOCK})`);
 }
 
 export type Concept = typeof concepts.$inferSelect;
@@ -332,4 +346,128 @@ export async function getGraphMap(
       (edge) => ids.has(edge.prerequisiteId) && ids.has(edge.conceptId),
     ),
   };
+}
+
+export function listEdges(db: Db | Transaction) {
+  return db.select().from(conceptEdges);
+}
+
+/**
+ * Writes the concept and edge changes of a confirmed refactor. The caller holds
+ * the learner lock and the graph lock, and writes lessons in the same transaction.
+ */
+export async function writeRefactorGraph(
+  tx: Transaction,
+  plan: RewritePlan,
+): Promise<void> {
+  const created = plan.nodes.filter((node) => !node.existing);
+  if (created.length > 0) {
+    await tx.insert(concepts).values(
+      created.map((concept) => ({
+        id: concept.id,
+        title: concept.title,
+        aliases: concept.aliases,
+        summary: concept.summary,
+        level: concept.level,
+        domain: concept.domain,
+        slug: concept.slug,
+        foundational: concept.foundational,
+      })),
+    );
+  }
+
+  for (const node of plan.nodes.filter((item) => item.existing)) {
+    await tx
+      .update(concepts)
+      .set({
+        title: node.title,
+        slug: node.slug,
+        aliases: node.aliases,
+        summary: node.summary,
+        level: node.level,
+        domain: node.domain,
+        foundational: node.foundational,
+      })
+      .where(eq(concepts.id, node.id));
+  }
+}
+
+/** Replaces every edge after the rewritten concepts exist and the removed ones are gone. */
+export async function writeRefactorEdges(
+  tx: Transaction,
+  edges: RewritePlan["edges"],
+): Promise<void> {
+  await tx.delete(conceptEdges);
+  if (edges.length > 0) {
+    await tx.insert(conceptEdges).values(edges);
+  }
+}
+
+/** Moves leftover rows off a merged concept, then deletes it. Exercises must already have moved. */
+export async function removeRefactorSources(
+  tx: Transaction,
+  removedIds: string[],
+  mergeTargetId: string | null,
+): Promise<void> {
+  for (const sourceId of removedIds) {
+    const targetId = mergeTargetId;
+    if (!targetId) {
+      throw new Error(`Removed concept ${sourceId} has no merge target.`);
+    }
+    await tx
+      .update(lessons)
+      .set({ conceptId: targetId })
+      .where(eq(lessons.conceptId, sourceId));
+    await tx
+      .update(exercises)
+      .set({ conceptId: targetId })
+      .where(eq(exercises.conceptId, sourceId));
+    await tx
+      .update(detours)
+      .set({ fromConceptId: targetId })
+      .where(eq(detours.fromConceptId, sourceId));
+    await tx
+      .update(detours)
+      .set({ toConceptId: targetId })
+      .where(eq(detours.toConceptId, sourceId));
+    await tx
+      .update(goals)
+      .set({ conceptId: targetId })
+      .where(eq(goals.conceptId, sourceId));
+
+    const [sourceProgress] = await tx
+      .select()
+      .from(learnerConcepts)
+      .where(eq(learnerConcepts.conceptId, sourceId));
+    const [targetProgress] = await tx
+      .select()
+      .from(learnerConcepts)
+      .where(eq(learnerConcepts.conceptId, targetId));
+    if (sourceProgress && !targetProgress) {
+      await tx
+        .update(learnerConcepts)
+        .set({ conceptId: targetId })
+        .where(eq(learnerConcepts.conceptId, sourceId));
+    } else if (sourceProgress && targetProgress) {
+      await tx
+        .update(learnerConcepts)
+        .set({
+          state:
+            targetProgress.state === "mastered" ||
+            sourceProgress.state === "mastered"
+              ? "mastered"
+              : targetProgress.state === "learning" ||
+                  sourceProgress.state === "learning"
+                ? "learning"
+                : targetProgress.state,
+          fsrsCard: targetProgress.fsrsCard ?? sourceProgress.fsrsCard,
+          dueAt: targetProgress.dueAt ?? sourceProgress.dueAt,
+        })
+        .where(eq(learnerConcepts.conceptId, targetId));
+      await tx
+        .delete(learnerConcepts)
+        .where(eq(learnerConcepts.conceptId, sourceId));
+    }
+    await tx.delete(concepts).where(eq(concepts.id, sourceId));
+  }
 }

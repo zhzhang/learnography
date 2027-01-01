@@ -13,6 +13,11 @@ import {
   solve,
   tutorFixture,
 } from "./lessons";
+import {
+  proposeRefactorFixture,
+  rewriteConceptsFixture,
+  rewriteLessonFixture,
+} from "./propose-refactor";
 import resolveSeed from "./resolve-seed.json";
 import reteach from "./reteach.json";
 
@@ -77,8 +82,10 @@ export const fixtures: {
     select("expandGraph", expandGraph, concept.title),
   planLessons: ({ concept: { title } }) =>
     orMissing("planLessons", title, findPlan(title)),
-  writeCards: ({ concept, objective }) =>
-    orMissing("writeCards", concept.title, findCards(objective)),
+  writeCards: ({ concept, objective }) => {
+    const cards = findCards(objective);
+    return orMissing("writeCards", concept.title, cards);
+  },
   writeExercises: (input) =>
     orMissing("writeExercises", input.concept.title, findExercises(input)),
   verifyCards: approve,
@@ -104,6 +111,9 @@ export const fixtures: {
   diagnoseGap: diagnose,
   reteach: ({ concept }) => select("reteach", reteach, concept.title),
   tutorLesson: tutorFixture,
+  proposeRefactor: proposeRefactorFixture,
+  rewriteConcepts: rewriteConceptsFixture,
+  rewriteLesson: (input) => rewriteLessonFixture(input, findCards(input.objective)),
   checkTeacher: () => checkRole,
   checkGrader: () => checkRole,
   checkVerifier: () => checkRole,

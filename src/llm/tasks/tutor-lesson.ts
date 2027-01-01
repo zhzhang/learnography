@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EXERCISE_KINDS } from "../../domain/constants";
+import { checkBodyVisuals, findVisualBlocks } from "../../domain/visual";
 import { protectTypst } from "../typst-quotes";
 import {
   asJson,
@@ -114,6 +115,13 @@ ${FORMAT_RULES}`,
       const find = item.find.replace(/\s+/g, " ");
       if (!body.includes(find)) {
         issues.push(`edits[${i}].find: that passage is not in the section`);
+      }
+      const next = section.body.replace(item.find, item.replace);
+      issues.push(...checkBodyVisuals(next, `edits[${i}]`));
+      if (item.section === 0 || item.section === cards.length - 1) {
+        if (findVisualBlocks(next).length > 0) {
+          issues.push(`edits[${i}]: a visual belongs in a card`);
+        }
       }
     }
     return issues;

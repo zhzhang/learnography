@@ -230,14 +230,18 @@ export async function submitAttempt(
       feedback,
       hintsUsed: Math.min(input.hintsUsed, exercise.hints.length),
     });
-    await markLearning(tx, LEARNER_ID, exercise.conceptId);
+    if (exercise.conceptId) {
+      await markLearning(tx, LEARNER_ID, exercise.conceptId);
+    }
     if (exercise.lessonId) {
       await touchSession(tx, LEARNER_ID, exercise.lessonId, ending.now);
     }
     if (passed) {
       await endDetoursOfPass(tx, exercise, ending);
     }
-    await updateMastery(tx, LEARNER_ID, exercise.conceptId, ending.now);
+    if (exercise.conceptId) {
+      await updateMastery(tx, LEARNER_ID, exercise.conceptId, ending.now);
+    }
   });
   return readProgress(db, exercise.id, now());
 }
@@ -293,7 +297,9 @@ export async function disputeAttempt(
     if (settled >= PASS_SCORE) {
       await endDetoursOfPass(tx, exercise, ending);
     }
-    await updateMastery(tx, LEARNER_ID, exercise.conceptId, ending.now);
+    if (exercise.conceptId) {
+      await updateMastery(tx, LEARNER_ID, exercise.conceptId, ending.now);
+    }
   });
   return readProgress(db, exercise.id, now());
 }

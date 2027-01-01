@@ -1,6 +1,7 @@
 import { countWords } from "../llm/tasks/shared";
 import type { Finding } from "../llm/tasks/verify-cards";
 import { validateRichText } from "../llm/validate";
+import { checkBodyVisuals } from "./visual";
 import { normalizeName } from "./graph";
 import type { Section } from "./lesson";
 
@@ -96,7 +97,11 @@ export function applyFindings(
     if (body === null) {
       return "no_match";
     }
-    if (!body.trim() || validateRichText(body).length > 0) {
+    if (
+      !body.trim() ||
+      validateRichText(body).length > 0 ||
+      checkBodyVisuals(body, "card").length > 0
+    ) {
       return "broken";
     }
     const before = countSectionWords(sections);

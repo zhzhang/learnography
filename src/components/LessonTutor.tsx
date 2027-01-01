@@ -10,21 +10,35 @@ import {
   SECONDARY_BUTTON,
   TEXT_FIELD,
 } from "@/components/ui";
-import { askLessonTutor } from "@/server/actions/tutor";
+import type { RefactorChange } from "@/llm/tasks/propose-refactor";
+import {
+  applyTutorRefactor,
+  askLessonTutor,
+  proposeTutorRefactor,
+} from "@/server/actions/tutor";
 
 type Message = { role: "learner" | "tutor"; text: string };
+
+type Proposal = {
+  request: string;
+  fingerprint: string;
+  changes: RefactorChange[];
+  preview: string[];
+};
 
 export function LessonTutor({
   sessionId,
   onChanged,
 }: {
-  sessionId: string;
+  sessionId: string | null;
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [rewriteMode, setRewriteMode] = useState(sessionId === null);
   const [draft, setDraft] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [changes, setChanges] = useState<string[]>([]);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -37,9 +51,33 @@ export function LessonTutor({
     const history = messages;
     setDraft("");
     setError(null);
+    setProposal(null);
     setMessages((all) => [...all, { role: "learner", text: question }]);
     startTransition(async () => {
       try {
+        if (rewriteMode || !sessionId) {
+          const result = await proposeTutorRefactor({
+            request: question,
+            history,
+          });
+          if (!result.ok) {
+            setError(result.error);
+            return;
+          }
+          setMessages((all) => [
+            ...all,
+            { role: "tutor", text: result.value.reply },
+          ]);
+          if (result.value.changes.length > 0 && result.value.fingerprint) {
+            setProposal({
+              request: question,
+              fingerprint: result.value.fingerprint,
+              changes: result.value.changes,
+              preview: result.value.preview,
+            });
+          }
+          return;
+        }
         const result = await askLessonTutor({
           sessionId,
           question,
@@ -57,6 +95,37 @@ export function LessonTutor({
           setChanges(result.value.changes.map(({ problem }) => problem));
           onChanged();
         }
+      } catch {
+        setError(CONNECTION_ERROR);
+      }
+    });
+  };
+
+  const confirm = (change: RefactorChange) => {
+    if (!proposal || pending) {
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      try {
+        const result = await applyTutorRefactor({
+          request: proposal.request,
+          fingerprint: proposal.fingerprint,
+          change,
+        });
+        if (!result.ok) {
+          setError(result.error);
+          return;
+        }
+        setProposal(null);
+        setMessages((all) => [
+          ...all,
+          {
+            role: "tutor",
+            text: "The approved change is saved. Lessons that moved are being rewritten.",
+          },
+        ]);
+        onChanged();
       } catch {
         setError(CONNECTION_ERROR);
       }
@@ -84,9 +153,19 @@ export function LessonTutor({
           <header className="flex flex-col gap-1">
             <h2 className="font-semibold">Lesson tutor</h2>
             <p className={MUTED}>
-              Ask about this lesson. The tutor will not give an answer key
-              before the exercise is graded.
+              {rewriteMode
+                ? "Ask to split, extract, merge or revise concepts. Nothing changes until you confirm."
+                : "Ask about this lesson. The tutor will not give an answer key before the exercise is graded."}
             </p>
+            {sessionId ? (
+              <button
+                type="button"
+                className="self-start text-sm font-medium underline underline-offset-4"
+                onClick={() => setRewriteMode((value) => !value)}
+              >
+                {rewriteMode ? "Ask about this lesson" : "Rewrite concepts"}
+              </button>
+            ) : null}
           </header>
           <ol
             aria-live="polite"
@@ -94,7 +173,9 @@ export function LessonTutor({
           >
             {messages.length === 0 ? (
               <li className={MUTED}>
-                Ask what a definition means, or point out something unclear.
+                {rewriteMode
+                  ? "Say which topic should be its own concept, or how two concepts should merge."
+                  : "Ask what a definition means, or point out something unclear."}
               </li>
             ) : (
               messages.map((message, i) => (
@@ -111,6 +192,41 @@ export function LessonTutor({
               ))
             )}
           </ol>
+          {proposal ? (
+            <div
+              role="status"
+              className="flex flex-col gap-2 rounded-lg bg-amber-50 p-3 text-sm dark:bg-amber-950/40"
+            >
+              <p className="font-medium">Confirm this change</p>
+              <ul className="flex flex-col gap-1">
+                {proposal.preview.map((line, i) => (
+                  <li key={i}>
+                    <RichText>{line}</RichText>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                {proposal.changes.map((change, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={PRIMARY_BUTTON}
+                    disabled={pending}
+                    onClick={() => confirm(change)}
+                  >
+                    Confirm {change.kind}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={SECONDARY_BUTTON}
+                  onClick={() => setProposal(null)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : null}
           {changes.length > 0 ? (
             <div
               role="status"
@@ -141,7 +257,9 @@ export function LessonTutor({
               value={draft}
               maxLength={2000}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder="What is unclear?"
+              placeholder={
+                rewriteMode ? "What should change in the graph?" : "What is unclear?"
+              }
             />
             <div className="flex justify-end gap-2">
               <button

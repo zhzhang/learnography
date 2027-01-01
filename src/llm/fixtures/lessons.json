@@ -11,7 +11,7 @@
           "cards": [
             {
               "title": "Distance from zero",
-              "body": "Let $x$ be a number. The **absolute value** of $x$, written $|x|$, is the distance between $x$ and $0$ on the number line.\n\n- $|4| = 4$, because $4$ is four units from $0$.\n- $\\lvert -4 \\rvert = 4$, because $-4$ is also four units from $0$.\n- $|0| = 0$.\n\nA distance is never negative, so $|x| \\ge 0$ for every $x$. For example, no number has absolute value $-2$."
+              "body": "Let $x$ be a number. The **absolute value** of $x$, written $|x|$, is the distance between $x$ and $0$ on the number line.\n\nWatch the V of the plot below.\n\n```visual\n{\"kind\":\"function-plot\",\"title\":\"Absolute value as a V\",\"alt\":\"The graph of absolute value, a V that touches the origin.\",\"curves\":[{\"label\":\"abs(x)\",\"expr\":\"abs(x)\"}],\"x\":[-4,4],\"params\":[]}\n```\n\nThe plot shows that the graph stays on or above the axis.\n\n- $|4| = 4$, because $4$ is four units from $0$.\n- $\\lvert -4 \\rvert = 4$, because $-4$ is also four units from $0$.\n- $|0| = 0$.\n\nA distance is never negative, so $|x| \\ge 0$ for every $x$. For example, no number has absolute value $-2$."
             },
             {
               "title": "A rule for computing it",

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
+import { GraphTutor } from "@/components/GraphTutor";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -43,6 +44,9 @@ export default function RootLayout({
           </Link>
         </nav>
         {children}
+        <Suspense fallback={null}>
+          <GraphTutor />
+        </Suspense>
       </body>
     </html>
   );

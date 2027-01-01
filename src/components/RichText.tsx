@@ -3,11 +3,15 @@ import katex from "katex";
 import { isValidElement } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkMath from "remark-math";
+import { LessonVisual } from "@/components/visuals/LessonVisual";
 
 // remark-math marks formulas as code. rehype-katex would render them with its
 // own older KaTeX, which can differ from the one that validate.ts checks with.
 const components: Components = {
   code({ className, children }) {
+    if (className?.includes("language-visual")) {
+      return <LessonVisual json={String(children).replace(/\n$/, "")} />;
+    }
     if (!className?.includes("language-math")) {
       return <code className={className}>{children}</code>;
     }
@@ -22,6 +26,12 @@ const components: Components = {
     const isMath =
       isValidElement<{ className?: string }>(children) &&
       children.props.className?.includes("math-display");
+    const isVisual =
+      isValidElement<{ className?: string }>(children) &&
+      children.props.className?.includes("language-visual");
+    if (isVisual) {
+      return <>{children}</>;
+    }
     return isMath ? <div>{children}</div> : <pre>{children}</pre>;
   },
 };

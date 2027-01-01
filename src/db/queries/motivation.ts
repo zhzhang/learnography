@@ -372,7 +372,11 @@ export async function listPracticeReturns(
   if (ended.length === 0) {
     return [];
   }
-  const conceptIds = [...new Set(ended.map(({ conceptId }) => conceptId))];
+  const conceptIds = [
+    ...new Set(
+      ended.flatMap(({ conceptId }) => (conceptId === null ? [] : [conceptId])),
+    ),
+  ];
   const rows = await db
     .select({
       id: exercises.id,
@@ -420,7 +424,7 @@ export async function listPracticeReturns(
     const previous = latest.get(exerciseId);
     if (!previous || previous.lastActiveAt < lastActiveAt) {
       latest.set(exerciseId, {
-        conceptId: row.conceptId,
+        conceptId: row.conceptId!,
         title: row.title,
         exerciseId,
         lastActiveAt,

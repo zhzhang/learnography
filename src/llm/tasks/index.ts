@@ -7,8 +7,11 @@ import { gradeAnswer, regradeAnswer } from "./grade-answer";
 import { planLessons } from "./plan-lessons";
 import { resolveSeed } from "./resolve-seed";
 import { reteach } from "./reteach";
+import { rewriteConcepts } from "./rewrite-concepts";
+import { rewriteLesson } from "./rewrite-lesson";
 import { rewriteSections } from "./rewrite-sections";
 import { solveExercises } from "./solve-exercises";
+import { proposeRefactor } from "./propose-refactor";
 import { tutorLesson } from "./tutor-lesson";
 import { verifyCards } from "./verify-cards";
 import { writeCards } from "./write-cards";
@@ -29,6 +32,9 @@ export const tasks = {
   diagnoseGap,
   reteach,
   tutorLesson,
+  proposeRefactor,
+  rewriteConcepts,
+  rewriteLesson,
   checkTeacher: checkRole("teacher"),
   checkGrader: checkRole("grader"),
   checkVerifier: checkRole("verifier"),

@@ -32,6 +32,14 @@ export type Lesson = typeof lessons.$inferSelect;
 /** One run of the generation. `startedAt` proves that it is still the latest. */
 export type LessonJob = { lesson: Lesson; startedAt: Date };
 
+/** Every lesson, oldest first. */
+export function listLessons(db: Db | Transaction): Promise<Lesson[]> {
+  return db
+    .select()
+    .from(lessons)
+    .orderBy(asc(lessons.createdAt), asc(lessons.id));
+}
+
 /** The core lessons of a concept, in order. */
 export function listCoreLessons(db: Db, conceptId: string): Promise<Lesson[]> {
   return db

@@ -105,7 +105,11 @@ export async function getHelp(
     return unchanged();
   }
 
-  const concept = await getConcept(db, LEARNER_ID, exercise.conceptId);
+  if (!exercise.conceptId) {
+    throw new InputError("This exercise no longer belongs to a concept.");
+  }
+  const conceptId = exercise.conceptId;
+  const concept = await getConcept(db, LEARNER_ID, conceptId);
   if (!concept) {
     throw new InputError("This concept no longer exists.");
   }
@@ -187,7 +191,7 @@ export async function getHelp(
         active.find(({ lessonId }) => lessonId === exercise.lessonId);
       return insertDetour(tx, {
         learnerId: LEARNER_ID,
-        exercise,
+        exercise: { id: exercise.id, conceptId },
         parentDetourId: parent ? parent.id : null,
         target,
         objective: diagnosis.gap,
@@ -263,7 +267,8 @@ export async function writeVariant(
     const original =
       detour && (await getPrivateExercise(db, detour.exerciseId));
     const concept =
-      original && (await getConcept(db, LEARNER_ID, original.conceptId));
+      original?.conceptId &&
+      (await getConcept(db, LEARNER_ID, original.conceptId));
     if (!concept) {
       throw new Error("The failed exercise no longer exists.");
     }

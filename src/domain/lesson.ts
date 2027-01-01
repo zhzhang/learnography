@@ -26,7 +26,13 @@ export type Section = { title: string; body: string };
 /** `section` is an index into `toSections`. */
 export type Correction = { section: number; problem: string };
 
-export type StoredCards = LessonCards & { corrections: Correction[] };
+export type StoredCards = LessonCards & {
+  corrections: Correction[];
+  /** Set when a concept rewrite must rebuild the cards from the old ones. */
+  pendingRewrite?: boolean;
+  rewriteMaterial?: { title: string; body: string }[];
+  elsewhere?: string[];
+};
 
 export function toSections({ hook, cards, recap }: LessonCards): Section[] {
   return [
