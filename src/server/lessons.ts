@@ -23,11 +23,7 @@ import {
   touchLesson,
   updateStep,
 } from "../db/queries/lessons";
-import {
-  awardXp,
-  recordActiveDay,
-  updateMastery,
-} from "../db/queries/motivation";
+import { recordActiveDay, updateMastery } from "../db/queries/motivation";
 import { LEARNER_ID } from "../domain/constants";
 import { learningDay } from "../domain/day";
 import { lastStep, quickCheckCount, type StoredCards } from "../domain/lesson";
@@ -315,10 +311,9 @@ export async function finishSession(
   }
   const completedAt = now();
   const today = await readDay(db, completedAt);
-  const { id, conceptId } = session.lesson;
+  const { conceptId } = session.lesson;
   await withLearnerLock(db, LEARNER_ID, async (tx) => {
     if (await completeSession(tx, session.id, completedAt, today)) {
-      await awardXp(tx, LEARNER_ID, "lesson_completed", id);
       await recordActiveDay(tx, LEARNER_ID, today);
       await updateMastery(tx, LEARNER_ID, conceptId, completedAt);
     }

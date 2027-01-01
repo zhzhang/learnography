@@ -22,7 +22,7 @@ import {
   markLearning,
   touchSession,
 } from "../db/queries/lessons";
-import { awardXp, updateMastery } from "../db/queries/motivation";
+import { updateMastery } from "../db/queries/motivation";
 import { LEARNER_ID } from "../domain/constants";
 import {
   type AttemptFeedback,
@@ -41,7 +41,6 @@ import {
   type PracticeLevel,
   targetDifficulty,
 } from "../domain/practice";
-import { rewardFor } from "../domain/xp";
 import { runTask } from "../llm/run";
 import type { TaskInput } from "../llm/tasks";
 import { clock, type Overrides, readDay } from "./lessons";
@@ -193,8 +192,7 @@ export async function submitAttempt(
     if (!passed && (await waitsForDetour(tx, exercise.id))) {
       throw paused;
     }
-    const earlier = await getHistory(tx, LEARNER_ID, exercise.id);
-    const attemptId = await insertAttempt(tx, {
+    await insertAttempt(tx, {
       learnerId: LEARNER_ID,
       exerciseId: exercise.id,
       answerSource: input.answer,
@@ -206,21 +204,6 @@ export async function submitAttempt(
     if (exercise.lessonId) {
       await touchSession(tx, LEARNER_ID, exercise.lessonId, ending.now);
     }
-    const reward = rewardFor(
-      earlier.flatMap((row) =>
-        row.score === null ? [] : [toGradedAnswer({ ...row, score: row.score })],
-      ),
-      toGradedAnswer({ answer: input.answer, score, feedback }),
-    );
-    if (reward) {
-      await awardXp(
-        tx,
-        LEARNER_ID,
-        reward,
-        // The exercise, so that it cannot pay for a second pass.
-        reward === "correct_answer" ? exercise.id : attemptId,
-      );
-    }
     if (passed) {
       await endDetoursOfPass(tx, exercise, ending);
     }
@@ -228,16 +211,6 @@ export async function submitAttempt(
   });
   return readProgress(db, exercise.id, now());
 }
-
-const toGradedAnswer = (row: {
-  answer: string;
-  score: number;
-  feedback: AttemptFeedback | null;
-}) => ({
-  answer: row.answer,
-  passed: row.score >= PASS_SCORE,
-  blank: row.feedback?.blank ?? false,
-});
 
 const readEnding = async (db: Db, now: Date) => ({
   learnerId: LEARNER_ID,
@@ -287,7 +260,6 @@ export async function disputeAttempt(
       return;
     }
     if (settled >= PASS_SCORE) {
-      await awardXp(tx, LEARNER_ID, "correct_answer", exercise.id);
       await endDetoursOfPass(tx, exercise, ending);
     }
     await updateMastery(tx, LEARNER_ID, exercise.conceptId, ending.now);

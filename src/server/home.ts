@@ -2,7 +2,6 @@ import { getDb } from "../db/client";
 import { type ActiveGoal, listActiveGoals } from "../db/queries/graph";
 import { getLearner } from "../db/queries/lessons";
 import {
-  getXpTotal,
   listCandidates,
   listOpenSessions,
   listPracticeReturns,
@@ -43,7 +42,6 @@ export type ContinueTarget =
 export type HomeView = {
   target: ContinueTarget | null;
   streak: StreakView;
-  xp: number;
   /** Cards that are due, and all that can be reviewed today. */
   review: { due: number; available: number };
   goals: ActiveGoal[];
@@ -110,11 +108,10 @@ export async function loadHome({
   db = getDb(),
   now = clock,
 }: Overrides = {}): Promise<HomeView> {
-  const [{ timezone }, days, xp, cards, sessions, returns, candidates, goals] =
+  const [{ timezone }, days, cards, sessions, returns, candidates, goals] =
     await Promise.all([
       getLearner(db, LEARNER_ID),
       listStreakDays(db, LEARNER_ID),
-      getXpTotal(db, LEARNER_ID),
       listReviewCards(db, LEARNER_ID),
       listOpenSessions(db, LEARNER_ID),
       listPracticeReturns(db, LEARNER_ID),
@@ -142,7 +139,6 @@ export async function loadHome({
             ? { kind: "review" }
             : null,
     streak: viewStreak(days, learningDay(time, timezone)),
-    xp,
     review: { due, available: open.length },
     goals,
   };

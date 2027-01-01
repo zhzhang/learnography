@@ -70,10 +70,10 @@ The learner sees a detour as a "side quest". The code says `detour`.
 ## Motivation
 
 - There are no hearts, lockouts or countdown timers. After a broken streak, the text stays neutral.
-- The rules are in `src/domain/`: `day.ts`, `streak.ts`, `xp.ts`, `mastery.ts`, `review.ts` and `continue.ts`. `src/db/queries/motivation.ts` stores the results.
+- The rules are in `src/domain/`: `day.ts`, `streak.ts`, `mastery.ts`, `review.ts` and `continue.ts`. `src/db/queries/motivation.ts` stores the results.
 - Use `learningDay` for every "today". The day ends at 3 a.m. in `learners.timezone`, which has no setting in the app yet.
-- Give credit inside `withLearnerLock`, in the transaction of the change that earns it. `xp_events` allows one row per reason and source, and `streak_days` one per day. `source_id` is the lesson, the detour, the exercise (`correct_answer`) or the attempt (`serious_attempt`).
-- A completed lesson, a completed review and a detour with status `passed` count for the day. A detour that is `already_known` earns nothing. Reviews earn no XP.
+- Give credit inside `withLearnerLock`, in the transaction of the change that earns it. `streak_days` allows one row per day.
+- A completed lesson, a completed review and a detour with status `passed` count for the day. A detour that is `already_known` earns nothing.
 - `readStreak` replays the saved days and applies freezes to missed ones, so there is no daily job. The next completed session saves the freezes that were used.
 - Mastery needs every planned lesson and an average of 0.8 on the last three exercises. Quick checks do not count. An exercise and its variants count as one.
 - A concept gets its FSRS card when it is mastered. It is never reviewed twice on one learning day. A review session with fewer than three due cards takes the next ones early.
@@ -94,7 +94,7 @@ bunx supabase db push --remote
 
 - Migrations must have different timestamps, because Supabase uses them as versions. Generate them at least a second apart.
 - `exercises.answer_key` and `exercises.rubric` are private. Name the columns when you select exercises for the browser.
-- `xp_events` and `streak_days` are append-only. Compute totals and streaks from them, and never store a total.
+- `streak_days` is append-only. Compute streaks from it, and never store a total.
 
 ## LLM layer
 

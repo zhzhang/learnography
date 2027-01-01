@@ -17,7 +17,7 @@ const tables = Object.values(schema).flatMap((value: unknown) =>
 
 describe("schema", () => {
   test("enables RLS without policies on every table", () => {
-    expect(tables).toHaveLength(13);
+    expect(tables).toHaveLength(12);
     for (const table of tables) {
       expect([table.name, table.enableRLS]).toEqual([table.name, true]);
       expect([table.name, table.policies.length]).toEqual([table.name, 0]);

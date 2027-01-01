@@ -22,11 +22,11 @@ export default function Page() {
 
 async function Home() {
   await connection();
-  const { target, streak, xp, review, goals } = await loadHome();
-  const isNew = target === null && xp === 0;
+  const { target, streak, review, goals } = await loadHome();
+  const isNew = target === null && streak.longest === 0;
   return (
     <>
-      {isNew ? null : <StreakPanel streak={streak} xp={xp} />}
+      {isNew ? null : <StreakPanel streak={streak} />}
       {target ? <Continue target={target} /> : null}
       {target?.kind === "review" ? null : (
         <Review review={review} doneToday={streak.doneToday} />

@@ -45,7 +45,7 @@ export type LessonView = {
   /** Whether the concept has another lesson to do. */
   hasNext: boolean;
   detour: DetourView | null;
-  /** What a passed side quest earned. */
+  /** The streak after a passed side quest. */
   summary: SessionSummary | null;
 };
 

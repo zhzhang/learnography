@@ -14,7 +14,6 @@ import { getConcept, insertSeedTarget } from "@/db/queries/graph";
 import { getLessonSession } from "@/db/queries/lessons";
 import {
   getMastery,
-  getXpTotal,
   listReviewCards,
   saveReviewCard,
 } from "@/db/queries/motivation";
@@ -25,11 +24,9 @@ import {
   learners,
   learningSessions,
   streakDays,
-  xpEvents,
 } from "@/db/schema";
 import { LEARNER_ID, type Level } from "@/domain/constants";
 import { coreStep } from "@/domain/lesson";
-import type { XpReason } from "@/domain/xp";
 import { addExercises, openSolution, submitAttempt } from "@/server/exercises";
 import { loadHome } from "@/server/home";
 import { loadLessonView } from "@/server/lesson-view";
@@ -71,7 +68,6 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
   beforeEach(async () => {
     await db.delete(concepts);
     await db.delete(learningSessions);
-    await db.delete(xpEvents);
     await db.delete(streakDays);
     await db.update(learners).set({ timezone: "America/Los_Angeles" });
     silenced = [
@@ -119,15 +115,6 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
       { db, now },
     );
   const home = (now = at(0)) => loadHome({ db, now });
-
-  /** How often each reason was awarded. */
-  async function awards() {
-    const counts: Partial<Record<XpReason, number>> = {};
-    for (const { reason } of await db.select().from(xpEvents)) {
-      counts[reason] = (counts[reason] ?? 0) + 1;
-    }
-    return counts;
-  }
   const days = () =>
     db
       .select({ localDate: streakDays.localDate, kind: streakDays.kind })
@@ -177,7 +164,7 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
   }
 
   describe("credit", () => {
-    test("two tabs that finish one lesson award it once", async () => {
+    test("two tabs that finish one lesson count the day once", async () => {
       const { sessionId, core } = await openLesson();
       await submit(core.id, CORE_ANSWER);
       // Both tabs read the session before either of them completes it.
@@ -186,34 +173,7 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
       );
       expect(results).toEqual([true, true, true, true]);
       await finish(sessionId, at(1));
-      expect(await awards()).toEqual({ correct_answer: 1, lesson_completed: 1 });
       expect(await days()).toEqual([{ localDate: "2026-12-31", kind: "active" }]);
-      expect(await getXpTotal(db, LEARNER_ID)).toBe(15);
-    });
-
-    test("one answer sent twice, or from two tabs, pays once", async () => {
-      const { core } = await openLesson();
-      await Promise.all([
-        submit(core.id, "$x$", at(0), null),
-        submit(core.id, "$x$", at(0), null),
-      ]);
-      expect(await awards()).toEqual({ serious_attempt: 1 });
-      await Promise.all([
-        submit(core.id, CORE_ANSWER),
-        submit(core.id, CORE_ANSWER),
-        submit(core.id, `${CORE_ANSWER} Done.`),
-      ]);
-      await submit(core.id, `${CORE_ANSWER} Again.`);
-      await submit(core.id, "$z$");
-      expect(await awards()).toEqual({ serious_attempt: 1, correct_answer: 1 });
-    });
-
-    test("a blank or a repeated wrong answer pays nothing", async () => {
-      const { core } = await openLesson();
-      await submit(core.id, "$ $");
-      await submit(core.id, "$x$");
-      await submit(core.id, " $x$ ");
-      expect(await awards()).toEqual({ serious_attempt: 1 });
     });
 
     test("an unfinished lesson does not count for the day", async () => {
@@ -221,31 +181,24 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
       const session = (await getLessonSession(db, LEARNER_ID, sessionId))!;
       expect(await finishSession(session, false, { db, now: at(0) })).toBe(false);
       expect(await days()).toEqual([]);
-      expect(await awards()).toEqual({});
     });
 
-    test("a passed side quest pays once and counts for the day", async () => {
+    test("a passed side quest counts for the day once", async () => {
       const { outer, core } = await openSideQuest();
       await Promise.all([
         submit(core.id, CLOSED_PROOF),
         submit(core.id, `${CLOSED_PROOF} Done.`),
       ]);
       await submit(core.id, `${CLOSED_PROOF} Again.`, at(1));
-      expect(await awards()).toEqual({
-        serious_attempt: 2,
-        correct_answer: 1,
-        detour_completed: 1,
-      });
       expect(await days()).toHaveLength(1);
       expect((await home()).target).toMatchObject({
         href: `/learn/${outer.sessionId}`,
       });
     });
 
-    test("a side quest that the learner leaves pays nothing", async () => {
+    test("a side quest that the learner leaves does not count for the day", async () => {
       const { detourId } = await openSideQuest();
       await leaveDetour(detourId, { db });
-      expect(await awards()).toEqual({ serious_attempt: 2 });
       expect(await days()).toEqual([]);
     });
   });
@@ -367,7 +320,6 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
       expect(await openSolution(exercise!.id, { db })).toBeString();
 
       const rating = { sessionId, conceptId, reps, grade: "good" as const };
-      const before = await awards();
       const results = await Promise.all([
         rateReview(rating, { db, now }),
         rateReview(rating, { db, now }),
@@ -380,10 +332,9 @@ describe.skipIf(!server)("motivation, on Postgres", () => {
         "2026-12-31",
         "2027-01-06",
       ]);
-      expect(await awards()).toEqual(before);
       expect(
         (await loadFinishedSession(sessionId, { db, now }))?.summary,
-      ).toMatchObject({ xp: [], streak: { current: 1, doneToday: true } });
+      ).toMatchObject({ streak: { current: 1, doneToday: true } });
     });
 
     test("a rating from an old tab changes nothing", async () => {

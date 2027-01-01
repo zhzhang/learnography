@@ -16,7 +16,7 @@ function encourage({ current, longest, doneToday }: StreakView): string {
     : "Your first session starts a streak.";
 }
 
-export function StreakPanel({ streak, xp }: { streak: StreakView; xp: number }) {
+export function StreakPanel({ streak }: { streak: StreakView }) {
   return (
     <section
       aria-label="Streak"
@@ -29,9 +29,7 @@ export function StreakPanel({ streak, xp }: { streak: StreakView; xp: number }) 
         <p className={MUTED}>{encourage(streak)}</p>
       </div>
       <Week days={streak.week} />
-      <p className={MUTED}>
-        {plural(streak.freezes, "freeze")} · {xp} XP
-      </p>
+      <p className={MUTED}>{plural(streak.freezes, "freeze")}</p>
     </section>
   );
 }
