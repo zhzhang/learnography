@@ -11,6 +11,7 @@ import {
 } from "react";
 import { ExerciseCard } from "@/components/ExerciseCard";
 import { LeaveSideQuest } from "@/components/LeaveSideQuest";
+import { Rewards } from "@/components/Rewards";
 import { RichText, RichTextBlock } from "@/components/RichText";
 import { StartLessonButton } from "@/components/StartLessonButton";
 import {
@@ -120,8 +121,8 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
   const last = lastStep(cardCount);
 
   const [step, setStep] = useState(Math.min(view.currentStep, last));
-  const [finished, setFinished] = useState(false);
-  const completed = finished || view.completed;
+  const { completed } = view;
+  const router = useRouter();
   /** Results of this visit. The page data can be older or newer. */
   const [results, setResults] = useState<Record<string, ExerciseProgress>>({});
   const [unsaved, setUnsaved] = useState(false);
@@ -187,7 +188,7 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
       try {
         const result = await completeLesson(sessionId);
         if (result.ok) {
-          setFinished(true);
+          router.push(`/done/${sessionId}`);
         } else {
           setError(result.error);
         }
@@ -291,6 +292,7 @@ function Steps({ view, cards }: { view: LessonView; cards: StoredCards }) {
         {detour && (current.kind === "core" || current.kind === "recap") ? (
           <SideQuestEnd
             detour={detour}
+            summary={view.summary}
             onExercise={
               current.kind === "recap"
                 ? () => goTo(coreStep(cardCount))
@@ -457,9 +459,11 @@ function CorrectionNotice({
 /** Shown when the side quest is over. On the recap, also when it is not. */
 function SideQuestEnd({
   detour: { status, origins },
+  summary,
   onExercise,
 }: {
   detour: DetourView;
+  summary: LessonView["summary"];
   onExercise?: () => void;
 }) {
   if (status === "active") {
@@ -486,6 +490,7 @@ function SideQuestEnd({
           ? "You have what was missing. A new version of your exercise is next."
           : "You said that you already know this."}
       </p>
+      {summary ? <Rewards summary={summary} /> : null}
       <Link href={href} className={PRIMARY_BUTTON}>
         Back to {title}
       </Link>

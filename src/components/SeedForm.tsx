@@ -3,18 +3,20 @@
 import { useRouter } from "next/navigation";
 import { useActionState } from "react";
 import { RichText } from "@/components/RichText";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/ui";
 import { type SeedState, submitSeed } from "@/server/actions/seed";
 
 const EMPTY: SeedState = { seed: "", candidates: [], error: null };
 
-export function SeedForm() {
+/** `quiet` leaves the strong button to another action on the page. */
+export function SeedForm({ quiet = false }: { quiet?: boolean }) {
   // Next.js keeps this page alive while it is hidden. A new key clears a
   // finished form, so that the next visit starts empty.
   const { bfcacheId } = useRouter();
-  return <Form key={bfcacheId} />;
+  return <Form key={bfcacheId} quiet={quiet} />;
 }
 
-function Form() {
+function Form({ quiet }: { quiet: boolean }) {
   const [state, action, pending] = useActionState(submitSeed, EMPTY);
 
   return (
@@ -37,7 +39,7 @@ function Form() {
           <button
             type="submit"
             disabled={pending}
-            className="shrink-0 rounded-lg bg-foreground px-5 py-2.5 text-sm font-medium text-background disabled:cursor-not-allowed disabled:opacity-40"
+            className={`shrink-0 ${quiet ? SECONDARY_BUTTON : PRIMARY_BUTTON}`}
           >
             Add concept
           </button>

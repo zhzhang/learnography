@@ -19,6 +19,7 @@ import {
 } from "../domain/lesson";
 import { currentVersions } from "../domain/stuck";
 import type { Overrides } from "./lessons";
+import { loadSummary, type SessionSummary } from "./session-summary";
 import { originHref } from "./stuck";
 
 /** Set for a detour lesson. The learner knows it as a side quest. */
@@ -44,6 +45,8 @@ export type LessonView = {
   /** Whether the concept has another lesson to do. */
   hasNext: boolean;
   detour: DetourView | null;
+  /** What a passed side quest earned. */
+  summary: SessionSummary | null;
 };
 
 export async function loadLessonView(
@@ -94,5 +97,13 @@ export async function loadLessonView(
         href: originHref(origin),
       })),
     },
+    summary:
+      detour?.status === "passed"
+        ? await loadSummary(
+            db,
+            { lesson, localDate: session.localDate },
+            now(),
+          )
+        : null,
   };
 }

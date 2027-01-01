@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache, Suspense } from "react";
 import { z } from "zod";
+import { MasteryGoal } from "@/components/MasteryGoal";
 import { PracticeSection } from "@/components/PracticeSection";
 import { RichText } from "@/components/RichText";
 import { StartLessonButton } from "@/components/StartLessonButton";
@@ -15,6 +16,7 @@ import {
   type Neighbor,
 } from "@/db/queries/graph";
 import { type LessonSummary, listLessonSummaries } from "@/db/queries/lessons";
+import { getMastery } from "@/db/queries/motivation";
 import { LEARNER_ID, type Level } from "@/domain/constants";
 import { currentVersions } from "@/domain/stuck";
 
@@ -60,11 +62,12 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
     notFound();
   }
   const db = getDb();
-  const [prerequisites, dependents, lessons, practice] = await Promise.all([
+  const [prerequisites, dependents, lessons, practice, mastery] = await Promise.all([
     listNeighbors(db, concept.id, "prerequisites"),
     listNeighbors(db, concept.id, "dependents"),
     listLessonSummaries(db, LEARNER_ID, concept.id),
     listAddedExercises(db, concept.id),
+    getMastery(db, LEARNER_ID, concept.id),
   ]);
   const progress = await getProgress(
     db,
@@ -92,6 +95,7 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
         <div className="text-lg leading-relaxed">
           <RichText>{concept.summary}</RichText>
         </div>
+        {concept.state === "learning" ? <MasteryGoal mastery={mastery} /> : null}
       </header>
 
       <Lessons conceptId={concept.id} lessons={lessons} />

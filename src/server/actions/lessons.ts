@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
@@ -105,6 +106,7 @@ export async function completeLesson(
     if (!(await finishSession(session, attempted))) {
       throw new InputError("Answer the core exercise before you finish.");
     }
+    refresh();
     return null;
   });
 }

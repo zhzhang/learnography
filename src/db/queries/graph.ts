@@ -242,19 +242,35 @@ export async function splitByDirection(
   };
 }
 
-export type ActiveGoal = { conceptId: string; title: string };
+export type ActiveGoal = {
+  conceptId: string;
+  title: string;
+  state: LearnerConceptState;
+};
 
 /** Newest first. */
-export function listActiveGoals(
+export async function listActiveGoals(
   db: Db,
   learnerId: string,
 ): Promise<ActiveGoal[]> {
-  return db
-    .select({ conceptId: concepts.id, title: concepts.title })
+  const rows = await db
+    .select({
+      conceptId: concepts.id,
+      title: concepts.title,
+      state: learnerConcepts.state,
+    })
     .from(goals)
     .innerJoin(concepts, eq(concepts.id, goals.conceptId))
+    .leftJoin(
+      learnerConcepts,
+      and(
+        eq(learnerConcepts.conceptId, concepts.id),
+        eq(learnerConcepts.learnerId, learnerId),
+      ),
+    )
     .where(and(eq(goals.learnerId, learnerId), eq(goals.status, "active")))
     .orderBy(desc(goals.createdAt));
+  return rows.map((row) => ({ ...row, state: row.state ?? "unknown" }));
 }
 
 export type GraphMap = {
