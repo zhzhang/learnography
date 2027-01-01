@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { TypstPreview } from "@/components/TypstPreview";
 import { useTypstCompile } from "@/components/useTypstCompile";
 import {
@@ -41,7 +41,20 @@ export function MathInput({
 }: MathInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const compile = useTypstCompile(toPreviewSource(mode, value));
+  const [previewWidth, setPreviewWidth] = useState<number>();
+  const onPreviewWidth = useCallback((width: number) => {
+    setPreviewWidth((previous) => (previous === width ? previous : width));
+  }, []);
+  const source =
+    previewWidth === undefined
+      ? null
+      : toPreviewSource(mode, value, previewWidth);
+  const compiled = useTypstCompile(source);
+  // The proof page needs the box width, which is known after the first layout.
+  const compile =
+    previewWidth === undefined && value.trim()
+      ? { ...compiled, status: "compiling" as const }
+      : compiled;
 
   function handleSnippet(snippet: MathSnippet) {
     const field = mode === "formula" ? inputRef.current : textareaRef.current;
@@ -61,7 +74,7 @@ export function MathInput({
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex min-w-0 flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (compile.status === "ready" && !pending) {
@@ -126,7 +139,7 @@ export function MathInput({
         )}
       </label>
 
-      <TypstPreview {...compile} />
+      <TypstPreview {...compile} onWidth={onPreviewWidth} />
 
       <button
         type="submit"

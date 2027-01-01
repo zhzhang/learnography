@@ -111,6 +111,7 @@ bunx supabase db push --remote
 ## Typst input
 
 - `MathInput` takes the learner's text. Formula mode is one line and is wrapped in `$ ... $`. Proof mode is a full Typst document.
+- The preview keeps the compiled SVG at its own size, so 18pt text is 18px, the same as the lesson body. Proof pages match the preview box and wrap there. A formula wider than the box scrolls. Do not scale the image down to fit.
 - `onSubmit` receives the learner's Typst without the page setup that the preview adds. Submit stays disabled until the current text compiles.
 - `compileTypst` in `src/lib/typst-compiler.ts` is the only code that uses the browser compiler. It runs one compile at a time.
 - Show the SVG through an `<img>` blob URL. Never inject it as HTML.
