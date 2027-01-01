@@ -50,8 +50,6 @@ const written = (exercise: Exercise) => ({
 });
 
 const solved = (exercise: Exercise) => ({
-  checklist: { terms: [], claims: [] },
-  cardErrors: [],
   solutions: [
     {
       key: exercise.key,
@@ -106,12 +104,12 @@ describe("writeCheckedVariant", () => {
     const next = variant("same work");
     const { run, inputs } = script({
       writeExercises: [written(next)],
-      verifyLesson: [solved(next)],
+      solveExercises: [solved(next)],
       gradeAnswer: [grade],
       compareVariant: [accept],
     });
     expect(await writeCheckedVariant(source, run)).toEqual(next);
-    expect(JSON.stringify(inputs("verifyLesson"))).not.toContain("KEY");
+    expect(JSON.stringify(inputs("solveExercises"))).not.toContain("KEY");
     expect(inputs("compareVariant")[0].original.solution).toBe("ORIGINAL KEY");
     expect(inputs("compareVariant")[0].variant.solution).toBe("KEY same work");
   });
@@ -121,7 +119,7 @@ describe("writeCheckedVariant", () => {
     const second = variant("same work");
     const { run, inputs } = script({
       writeExercises: [written(first), written(second)],
-      verifyLesson: [solved(first), solved(second)],
+      solveExercises: [solved(first), solved(second)],
       gradeAnswer: [grade, grade],
       compareVariant: [reject, accept],
     });
@@ -136,7 +134,7 @@ describe("writeCheckedVariant", () => {
     const second = variant("still too hard");
     const { run, inputs } = script({
       writeExercises: [written(first), written(second)],
-      verifyLesson: [solved(first), solved(second)],
+      solveExercises: [solved(first), solved(second)],
       gradeAnswer: [grade, grade],
       compareVariant: [reject, reject],
     });

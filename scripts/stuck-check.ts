@@ -2,16 +2,17 @@
 //
 // It diagnoses a slip, a gap in the concept and a prerequisite gap. Then it
 // writes the detour lesson for the last one, and checks that a recorded variant
-// is rejected. That is 8 paid calls, and at most 22 when outputs are rejected.
+// is rejected. That is 9 paid calls, and at most 26 when outputs are rejected.
 // With --full it also writes a re-explanation and a variant of the exercise:
-// 13 calls, at most 46.
+// 14 calls, at most 50. The lesson and, with --full, the re-explanation and the
+// variant are saved even when the check fails.
 // The only database write is the usual llm_calls row for each call.
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { insertLlmCall } from "../src/db/queries/llm-calls";
 import type { StoredCards } from "../src/domain/lesson";
-import { runTask } from "../src/llm/run";
-import type { TaskOutput } from "../src/llm/tasks";
+import { type LlmResponse, runTask } from "../src/llm/run";
+import type { TaskInput, TaskName, TaskOutput } from "../src/llm/tasks";
 import type { Exercise } from "../src/llm/tasks/write-exercises";
 import { variantMatches } from "../src/llm/tasks/compare-variant";
 import { writeLessonCards, writeLessonExercises } from "../src/server/lessons";
@@ -26,9 +27,15 @@ const full = process.argv.includes("--full");
 process.env.LLM_MODE = "live";
 
 let calls = 0;
-const run: typeof runTask = (task, input, options) =>
-  runTask(task, input, {
+/** What `run` saw since the current saved check started. */
+let responses: LlmResponse[] = [];
+let outputs: {
+  [N in TaskName]: { task: N; input: TaskInput<N>; output: TaskOutput<N> };
+}[TaskName][] = [];
+const run: typeof runTask = async (task, input, options) => {
+  const output = await runTask(task, input, {
     ...options,
+    onResponse: (response) => responses.push(response),
     logCall: async (record) => {
       calls += 1;
       const seconds = Math.round(record.durationMs / 1000);
@@ -38,6 +45,9 @@ const run: typeof runTask = (task, input, options) =>
       await insertLlmCall(record);
     },
   });
+  outputs.push({ task, input, output } as (typeof outputs)[number]);
+  return output;
+};
 
 let failed = false;
 /** Runs one check. An error fails it, and the others still run. */
@@ -56,10 +66,14 @@ async function check(name: string, body: () => Promise<string[]>) {
   console.log(`${problems.length === 0 ? "PASS" : "FAIL"} ${name}\n`);
 }
 
-async function save(name: string, text: string) {
+async function save(name: string, text: string, data: unknown) {
   const file = `${OUTPUT_DIR}/${name}.md`;
   await Bun.write(file, text);
-  console.log(`  saved to ${file}`);
+  await Bun.write(
+    `${OUTPUT_DIR}/${name}.json`,
+    JSON.stringify(data, null, 2),
+  );
+  console.log(`  saved to ${file} and ${name}.json`);
 }
 
 type Diagnosis = TaskOutput<"diagnoseGap">;
@@ -149,8 +163,10 @@ await check("Detour lesson for the prerequisite gap", async () => {
     return ["skipped, because the diagnosis named no prerequisite"];
   }
   const { title, summary, level } = target;
+  const prerequisites = EXISTING.map(({ title: name }) => name);
   const input = {
     concept: { title, summary, level },
+    prerequisites,
     objective: diagnosis.gap,
     earlierObjectives: [],
     nextObjective: null,
@@ -162,18 +178,34 @@ await check("Detour lesson for the prerequisite gap", async () => {
       note: stuck.note,
     },
   };
-  const draft = await writeLessonCards(input, run);
-  const lesson = await writeLessonExercises(input, draft, run);
-  if (!lesson) {
-    return ["the generation stopped early"];
+  responses = [];
+  outputs = [];
+  let draft: StoredCards | null = null;
+  let lesson: { cards: StoredCards; exercises: Exercise[] } | null = null;
+  let error: string | null = null;
+  try {
+    draft = await writeLessonCards(input, run);
+    lesson = await writeLessonExercises(input, draft, run);
+  } catch (cause) {
+    error = cause instanceof Error ? cause.message : String(cause);
   }
-  const { cards, exercises } = lesson;
-  console.log(
-    `  ${title}: ${cards.cards.length} cards, ${exercises.length} exercises, ${cards.corrections.length} corrections`,
-  );
+  const cards = lesson?.cards ?? draft;
   await save(
     "detour-lesson",
-    `# ${title}\n\nGap: ${diagnosis.gap}\n\n${toMarkdown(cards, exercises)}`,
+    `# ${title}\n\nGap: ${diagnosis.gap}\n\n${
+      lesson
+        ? toMarkdown(lesson.cards, lesson.exercises)
+        : cards
+          ? toMarkdown(cards, [])
+          : "The lesson was not written."
+    }${error ? `\n\n## Error\n\n${error}\n` : ""}`,
+    { error, draft, lesson, responses, outputs },
+  );
+  if (!lesson) {
+    return [error ?? "the generation stopped early"];
+  }
+  console.log(
+    `  ${title}: ${lesson.cards.cards.length} cards, ${lesson.exercises.length} exercises, ${lesson.cards.corrections.length} corrections`,
   );
   return [];
 });
@@ -185,16 +217,29 @@ if (full) {
     if (!diagnosis) {
       return ["skipped, because there is no diagnosis"];
     }
-    const { title, body } = await run("reteach", {
-      concept: unclear.concept,
-      gap: diagnosis.gap,
-      exercise: toPrompt(unclear.exercise),
-      answers: unclear.attempts.map(({ answer }) => answer),
-      note: unclear.note,
-      earlier: [],
-    });
-    await save("re-explanation", `# ${title}\n\n${body}\n`);
-    return [];
+    responses = [];
+    outputs = [];
+    let title = "";
+    let body = "";
+    let error: string | null = null;
+    try {
+      ({ title, body } = await run("reteach", {
+        concept: unclear.concept,
+        gap: diagnosis.gap,
+        exercise: toPrompt(unclear.exercise),
+        answers: unclear.attempts.map(({ answer }) => answer),
+        note: unclear.note,
+        earlier: [],
+      }));
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
+    }
+    await save(
+      "re-explanation",
+      `# ${title || "Re-explanation"}\n\n${body || "The explanation was not written."}${error ? `\n\n## Error\n\n${error}\n` : ""}`,
+      { error, title, body, responses, outputs },
+    );
+    return error ? [error] : [];
   });
 
   await check("Variant of the failed exercise", async () => {
@@ -202,32 +247,45 @@ if (full) {
     const lesson = saved
       .find(({ concepts }) => concepts.includes("Hilbert Space"))!
       .lessons[0];
-    const variant = await writeCheckedVariant(
-      {
-        concept: stuck.concept,
-        objective: lesson.objective,
-        difficulty,
-        original: stuck.exercise,
-        lesson: {
+    responses = [];
+    outputs = [];
+    let variant: Exercise | null = null;
+    let error: string | null = null;
+    try {
+      variant = await writeCheckedVariant(
+        {
+          concept: stuck.concept,
           objective: lesson.objective,
-          cards: lesson.cards as StoredCards,
+          difficulty,
+          original: stuck.exercise,
+          lesson: {
+            objective: lesson.objective,
+            cards: lesson.cards as StoredCards,
+          },
+          prerequisites: EXISTING.map(({ title }) => ({
+            title,
+            summary: title,
+            level: "undergrad" as const,
+          })),
+          avoid: [prompt],
         },
-        prerequisites: EXISTING.map(({ title }) => ({
-          title,
-          summary: title,
-          level: "undergrad" as const,
-        })),
-        avoid: [prompt],
-      },
-      run,
-    );
-    if (!variant) {
-      return ["the variant was not the same exercise as the original"];
+        run,
+      );
+    } catch (cause) {
+      error = cause instanceof Error ? cause.message : String(cause);
     }
     await save(
       "variant",
-      `# Original\n\n${prompt}\n\n${exerciseToMarkdown(variant)}\n`,
+      `# Original\n\n${prompt}\n\n${
+        variant
+          ? exerciseToMarkdown(variant)
+          : "The variant was not the same exercise as the original."
+      }${error ? `\n\n## Error\n\n${error}\n` : ""}`,
+      { error, variant, responses, outputs },
     );
+    if (!variant) {
+      return [error ?? "the variant was not the same exercise as the original"];
+    }
     return [];
   });
 }

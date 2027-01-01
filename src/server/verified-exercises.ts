@@ -1,10 +1,5 @@
 import { isCodeGraded, isWithin } from "../domain/grading";
-import { countWords, MAX_LESSON_WORDS } from "../llm/tasks/shared";
-import {
-  applyCorrections,
-  type StoredCards,
-  toSections,
-} from "../domain/lesson";
+import { type StoredCards, toSections } from "../domain/lesson";
 import type { runTask } from "../llm/run";
 import type { TaskInput, TaskOutput } from "../llm/tasks";
 import type { ExercisePrompt } from "../llm/tasks/shared";
@@ -14,7 +9,7 @@ import type {
 } from "../llm/tasks/write-exercises";
 
 type Run = typeof runTask;
-type Solution = TaskOutput<"verifyLesson">["solutions"][number];
+type Solution = TaskOutput<"solveExercises">["solutions"][number];
 
 type Request = Omit<TaskInput<"writeExercises">, "cards" | "replace"> & {
   /** Null for exercises outside a lesson. */
@@ -26,8 +21,6 @@ type Request = Omit<TaskInput<"writeExercises">, "cards" | "replace"> & {
 };
 
 export type VerifiedExercises = {
-  /** With the verifier's corrections. */
-  cards: StoredCards | null;
   exercises: Exercise[];
   dropped: RejectedExercise[];
 };
@@ -87,18 +80,17 @@ async function findMismatch(
 }
 
 /**
- * Writes exercises and has the verifier check them, together with the cards. An
+ * Writes exercises and has the verifier solve them without the answer key. An
  * exercise whose answer key the verifier disagrees with is written again once,
  * then dropped. One that is correct but weak is also written again once, and the
  * first version stays when the second is wrong. `onProgress` runs between model
  * calls, and false stops the work.
  */
 export async function writeVerifiedExercises(
-  { cards: original, replace: again, once, ...request }: Request,
+  { cards, replace: again, once, ...request }: Request,
   run: Run,
   onProgress: () => Promise<boolean> = async () => true,
 ): Promise<VerifiedExercises | null> {
-  let cards = original;
   let replace: RejectedExercise[] = again ?? [];
   const exercises: Exercise[] = [];
   const weak = new Map<string, Exercise>();
@@ -114,16 +106,14 @@ export async function writeVerifiedExercises(
       return null;
     }
 
-    const { cardErrors, solutions } = await run("verifyLesson", {
+    const { solutions } = await run("solveExercises", {
       concept: request.concept,
       cards: cards ? toSections(cards) : [],
       exercises: written.map(toPrompt),
-      maxWords: MAX_LESSON_WORDS - countWords(cards?.nextPreview ?? ""),
     });
     if (!(await onProgress())) {
       return null;
     }
-    cards = cards && applyCorrections(cards, cardErrors);
 
     const solutionOf = ({ key }: Exercise) =>
       solutions.find((solution) => solution.key === key)!;
@@ -160,5 +150,5 @@ export async function writeVerifiedExercises(
       break;
     }
   }
-  return { cards, exercises, dropped: replace };
+  return { exercises, dropped: replace };
 }

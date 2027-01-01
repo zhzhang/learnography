@@ -15,7 +15,7 @@ bun run lint
 bun run build
 bun run llm:check    # one small paid call per model role, needs .env
 bun run lessons:check  # paid calls: grades three proofs and writes two lessons
-bun run stuck:check    # paid calls: three diagnoses, a detour lesson, and one comparison that must reject a recorded variant. --full adds a re-explanation and a variant
+bun run stuck:check    # paid calls: three diagnoses, a detour lesson, and one comparison that must reject a recorded variant. --full adds a re-explanation and a variant. Saves its output even when a check fails
 ```
 
 Run the tests, types, lint and build before you finish a change. Use Bun for everything: the owner's shell has no `node` on its PATH.
@@ -45,9 +45,10 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 ## Lessons and grading
 
 - `src/server/lessons.ts` plans a concept once, then generates one lesson at a time in `after()`: cards (`cards_ready`), then verified exercises (`ready`). `src/server/exercises.ts` grades. The server actions are thin wrappers around both.
-- `lessons.generation_started_at` restarts before every model call, also before the second call of `runTask` (`beforeRetry`), and identifies the job. A job that was replaced by a retry cannot save anything or make a second call. After 3 minutes without progress, the next status read sets `failed`.
-- `writeVerifiedExercises` is the only way to create exercises. It compares each answer key with the verifier's independent solution. A mismatch is rewritten once, then dropped. An exercise that is correct but weak is also rewritten once, but never dropped. A lesson without a core exercise fails.
-- `verifyLesson` fills in a checklist of every term and claim before it corrects cards. Code rejects an output that finds a gap without correcting that card. `MAX_LESSON_WORDS` also applies after the corrections.
+- `lessons.generation_started_at` restarts before every model call, also before the second call of `runTask` (`beforeRetry`), and identifies the job. A job that was replaced by a retry cannot save anything or make a second call. After 6 minutes without progress, the next status read sets `failed`.
+- After the cards are saved, `correctCards` and `writeVerifiedExercises` run at the same time. Saves wait for each other, so two calls cannot overwrite the job token.
+- `writeVerifiedExercises` is the only way to create exercises. It compares each answer key with the verifier's independent solution from `solveExercises`. A mismatch is rewritten once, then dropped. An exercise that is correct but weak is also rewritten once, but never dropped. A lesson without a core exercise fails.
+- `verifyCards` fills in a checklist of every term and claim, then reports findings with small find-and-replace edits. Code applies only the findings that must be fixed: a false statement, or a gap that blocks a reader at the concept's level. Optional polish is logged and left. A draft aims for `DRAFT_WORDS` (600) and may reach `MAX_DRAFT_WORDS` (650). The finished lesson stays within `MAX_LESSON_WORDS` (700), except that a false statement is still fixed when nothing shorter works. If the small edits cannot be used, `rewriteSections` rewrites those cards once.
 - `learning_sessions.current_step` keeps its meaning when the exercises arrive late. Use `stepAt` and `moveStep` in `src/domain/lesson.ts`, never the raw number.
 - Code grades multiple choice, numbers and blank answers. A model only marks rubric items, and `scoreItems` computes the score.
 - A blank answer shows no rubric items, and it does not count toward opening the solution.
@@ -93,9 +94,9 @@ bunx supabase db push --remote
 - In output schemas, use `.nullable()` instead of optional fields and unions. Providers support those differently.
 - Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst. A field that quotes the learner must be listed in the task's `verbatim`, so that it is not checked as Markdown. Markdown that may quote the learner goes through `protectTypst` in the task's `tidy`, which puts Typst in backticks.
 - Code computes scores. `gradeAnswer` only marks rubric items.
-- `verifyLesson` must not see answer keys. Its input schema rejects them.
+- `solveExercises` must not see answer keys. Its input schema rejects them.
 - `compareVariant` may see the original exercise and its key, and the variant and its key. It must not be the same call that solves the variant.
-- Keep a model and its checker on different providers: `writeExercises` and `verifyLesson`, `writeExercises` and `compareVariant`, `gradeAnswer` and `regradeAnswer`.
+- Keep a model and its checker on different providers: `writeExercises` and `solveExercises`, `writeExercises` and `compareVariant`, `gradeAnswer` and `regradeAnswer`. The verifier's default reasoning is `medium` (`REASONING_VERIFIER`).
 
 ## Typst input
 

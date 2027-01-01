@@ -148,7 +148,7 @@ const isStalled = (now: Date) =>
 /** The running status that fits what is saved so far. */
 const runningStatus = sql`case when ${lessons.cards} is null then 'generating'::lesson_status else 'cards_ready'::lesson_status end`;
 
-/** The status, after a model call of more than 3 minutes made it "failed". */
+/** The status, after too long without progress made it "failed". */
 export async function refreshLessonStatus(
   db: Db,
   id: string,
@@ -202,7 +202,7 @@ const isCurrent = ({ lesson, startedAt }: LessonJob) =>
   );
 
 /**
- * Restarts the 3 minutes, and saves the cards when they are new. Returns null
+ * Restarts the clock of `STALL_MS`, and saves the cards when they are new. Returns null
  * when a retry has replaced the job.
  */
 export async function touchLesson(

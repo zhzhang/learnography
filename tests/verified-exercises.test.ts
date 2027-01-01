@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { StoredCards } from "@/domain/lesson";
-import type { runTask } from "@/llm/run";
-import type { TaskInput, TaskName, TaskOutput } from "@/llm/tasks";
+import type { TaskOutput } from "@/llm/tasks";
 import type { Exercise } from "@/llm/tasks/write-exercises";
 import { writeVerifiedExercises } from "@/server/verified-exercises";
+import { script } from "./scripted-run";
 
 const exercise = (key: string, patch: Partial<Exercise> = {}): Exercise => ({
   key,
@@ -34,7 +34,7 @@ const core = exercise("core", {
   rubric: [{ id: "r1", criterion: "SECRET criterion", points: 1 }],
 });
 
-type Solution = TaskOutput<"verifyLesson">["solutions"][number];
+type Solution = TaskOutput<"solveExercises">["solutions"][number];
 const solution = (key: string, patch: Partial<Solution> = {}): Solution => ({
   key,
   solution: `independent ${key}`,
@@ -65,32 +65,7 @@ const request = {
   avoid: [],
 };
 
-type Call = { [N in TaskName]: { task: N; input: TaskInput<N> } }[TaskName];
-
-/** A `runTask` that returns the next scripted output of each task. */
-function script(outputs: { [N in TaskName]?: TaskOutput<N>[] }) {
-  const calls: Call[] = [];
-  const run = (async (task: TaskName, input: never) => {
-    calls.push({ task, input } as Call);
-    const output = outputs[task]?.shift();
-    if (!output) {
-      throw new Error(`Unexpected call to ${task}.`);
-    }
-    return output;
-  }) as unknown as typeof runTask;
-  const inputs = <N extends TaskName>(task: N) =>
-    calls
-      .filter((call) => call.task === task)
-      .map(({ input }) => input as TaskInput<N>);
-  return { run, calls, inputs };
-}
-
-const checklist = { terms: [], claims: [] };
-const verdict = (...solutions: Solution[]) => ({
-  checklist,
-  cardErrors: [],
-  solutions,
-});
+const verdict = (...solutions: Solution[]) => ({ solutions });
 const written = (...exercises: Exercise[]) => ({ designs: [], exercises });
 const grade = (met: boolean) => ({
   items: [{ rubricId: "r1", met, evidence: "why" }],
@@ -107,7 +82,7 @@ describe("writeVerifiedExercises", () => {
   test("keeps the exercises that the verifier solves the same way", async () => {
     const { run, inputs } = script({
       writeExercises: [written(exercise("q1"), core)],
-      verifyLesson: [verdict(solution("q1"), solution("core"))],
+      solveExercises: [verdict(solution("q1"), solution("core"))],
       gradeAnswer: [grade(true)],
     });
     const result = await writeVerifiedExercises(request, run);
@@ -123,11 +98,11 @@ describe("writeVerifiedExercises", () => {
   test("never shows the answer key or the rubric to the verifier", async () => {
     const { run, inputs } = script({
       writeExercises: [written(exercise("q1"), core)],
-      verifyLesson: [verdict(solution("q1"), solution("core"))],
+      solveExercises: [verdict(solution("q1"), solution("core"))],
       gradeAnswer: [grade(true)],
     });
     await writeVerifiedExercises(request, run);
-    const seen = JSON.stringify(inputs("verifyLesson"));
+    const seen = JSON.stringify(inputs("solveExercises"));
     expect(seen).toContain("prompt core");
     expect(seen).not.toMatch(/SECRET|answerKey|rubric/);
   });
@@ -138,7 +113,7 @@ describe("writeVerifiedExercises", () => {
         written(exercise("q1"), core),
         written(exercise("q1", { prompt: "better" })),
       ],
-      verifyLesson: [
+      solveExercises: [
         verdict(solution("q1", { numericValue: 7 }), solution("core")),
         verdict(solution("q1")),
       ],
@@ -161,7 +136,7 @@ describe("writeVerifiedExercises", () => {
     const wrong = solution("q1", { numericValue: 7 });
     const { run, inputs } = script({
       writeExercises: [written(exercise("q1"), core), written(exercise("q1"))],
-      verifyLesson: [verdict(wrong, solution("core")), verdict(wrong)],
+      solveExercises: [verdict(wrong, solution("core")), verdict(wrong)],
       gradeAnswer: [grade(true)],
     });
     const result = await writeVerifiedExercises(request, run);
@@ -177,7 +152,7 @@ describe("writeVerifiedExercises", () => {
         written(exercise("q1")),
         written(exercise("q1", { prompt: "second" })),
       ],
-      verifyLesson: [verdict(weak), verdict(weak)],
+      solveExercises: [verdict(weak), verdict(weak)],
     });
     const result = await writeVerifiedExercises(request, run);
     expect(inputs("writeExercises")[1].replace[0].problem).toBe(
@@ -194,7 +169,7 @@ describe("writeVerifiedExercises", () => {
         written(exercise("q1")),
         written(exercise("q1", { prompt: "second" })),
       ],
-      verifyLesson: [
+      solveExercises: [
         verdict(solution("q1", { weakness: "repeats card 1" })),
         verdict(solution("q1", { numericValue: 7 })),
       ],
@@ -206,23 +181,10 @@ describe("writeVerifiedExercises", () => {
     expect(result?.dropped).toEqual([]);
   });
 
-  test("leaves room for the preview in the word limit", async () => {
-    const { run, inputs } = script({
-      writeExercises: [written(exercise("q1"))],
-      verifyLesson: [verdict(solution("q1"))],
-    });
-    const nextPreview = "Next, you meet $x^2$ again.";
-    await writeVerifiedExercises(
-      { ...request, cards: { ...cards, nextPreview } },
-      run,
-    );
-    expect(inputs("verifyLesson")[0].maxWords).toBe(695);
-  });
-
   test("rejects an open exercise when the verifier's solution loses points", async () => {
     const { run, inputs } = script({
       writeExercises: [written(core), written(core)],
-      verifyLesson: [verdict(solution("core")), verdict(solution("core"))],
+      solveExercises: [verdict(solution("core")), verdict(solution("core"))],
       gradeAnswer: [grade(false), grade(true)],
     });
     const result = await writeVerifiedExercises(request, run);
@@ -246,7 +208,7 @@ describe("writeVerifiedExercises", () => {
     const outcome = async (patch: Partial<Solution>) => {
       const { run } = script({
         writeExercises: [written(choice), written(choice)],
-        verifyLesson: [
+        solveExercises: [
           verdict(solution("q1", patch)),
           verdict(solution("q1", patch)),
         ],
@@ -256,26 +218,6 @@ describe("writeVerifiedExercises", () => {
     expect(await outcome({ correctOption: 1 })).toBe(1);
     expect(await outcome({ correctOption: 0 })).toBe(0);
     expect(await outcome({ correctOption: 1, problem: "ambiguous" })).toBe(0);
-  });
-
-  test("applies the verifier's corrections to the cards", async () => {
-    const { run } = script({
-      writeExercises: [written(exercise("q1"))],
-      verifyLesson: [
-        {
-          checklist,
-          cardErrors: [
-            { card: 1, problem: "wrong sign", replacement: "fixed" },
-          ],
-          solutions: [solution("q1")],
-        },
-      ],
-    });
-    const result = await writeVerifiedExercises(request, run);
-    expect(result?.cards?.cards[0]).toEqual({ title: "A", body: "fixed" });
-    expect(result?.cards?.corrections).toEqual([
-      { section: 1, problem: "wrong sign" },
-    ]);
   });
 
   test("stops before the next paid call when the job was replaced", async () => {

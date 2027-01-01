@@ -800,7 +800,7 @@ describe.skipIf(!server)("getting unstuck, on Postgres", () => {
       ).toBe(reject.problem);
       const compared = of("compareVariant")[0] as TaskInput<"compareVariant">;
       expect(compared.original.solution.length).toBeGreaterThan(0);
-      expect(JSON.stringify(of("verifyLesson"))).not.toContain(
+      expect(JSON.stringify(of("solveExercises"))).not.toContain(
         compared.variant.solution,
       );
       await leaveDetour(detourOf(progress.help).detourId, { db });

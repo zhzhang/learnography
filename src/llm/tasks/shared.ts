@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EXERCISE_KINDS, LEVELS } from "../../domain/constants";
+import { EXERCISE_KINDS, type Level, LEVELS } from "../../domain/constants";
 import type { Role } from "../registry";
 
 export type TaskDefinition<Input, Output> = {
@@ -130,14 +130,30 @@ export const FORMAT_RULES = `Format:
 
 export const RIGOR_RULES = `Rigor:
 - State every definition with all its hypotheses, and define every symbol before you use it.
-- Define every technical term before you use it. This includes a word from a prerequisite that a definition, theorem or proof here depends on, a second word for the same property, and an informal name for an object. Half a sentence is enough.
+- Define every technical term that the reader may not know, before you use it. This includes a word from a prerequisite that a definition, theorem or proof here depends on, a second word for the same property, and an informal name for an object. Half a sentence is enough. Do not explain words and facts that a reader at this level uses every day.
 - Give a non-example or a failing case for each definition. This includes the definition of a type of convergence, and of a set or space that is given by a condition. One clause is enough.
 - Prove each theorem, or label it "stated without proof" and give the reason. Do the same for each fact that a proof relies on. That a fact is well known is no reason to leave out the label. Only a step that the learner can check in one line needs neither.
 - Every sentence must be true as it is written, also in the introduction, the intuition and the recap. When something holds only under a condition, name the condition.
 - Label intuition as intuition.`;
 
+const SCHOOL = `The reader knows arithmetic with negative numbers, fractions and decimals, the order of the numbers, the number line, variables, equations, and the everyday words for them. Properties of numbers and shapes that pupils use without proof need no label. What lies beneath them, such as the construction of the real numbers or axioms, is outside the lesson: never mention it or ask for it.`;
+const UNIVERSITY = `A proof or an example that rests on a theorem, or on the convergence of a particular series or integral, must name it and say that it is stated without proof. That holds even when the reader has probably seen it, because the reader must be able to tell what the lesson proves. Rules for computing and facts that need one line need no label.`;
+
+/** What a reader is assumed to know. The author and the verifier share it. */
+export const LEVEL_GUIDE: Record<Level, string> = {
+  middle: `Middle school. ${SCHOOL}`,
+  high: `High school. ${SCHOOL} The reader also knows functions, graphs, powers, roots and basic geometry.`,
+  undergrad: `Undergraduate. The reader knows school mathematics, sets, functions and the usual first courses in calculus and linear algebra, unless the concept belongs to them. ${UNIVERSITY}`,
+  grad: `Graduate. The reader knows an undergraduate degree: linear algebra, real analysis, the usual sets and number systems, and their vocabulary. ${UNIVERSITY}`,
+  postgrad: `Postgraduate. The reader knows the core graduate courses of the field and their vocabulary. ${UNIVERSITY}`,
+};
+
 /** The limit for the exposition of a lesson, also after corrections. */
 export const MAX_LESSON_WORDS = 700;
+/** What an author is told, so that corrections have room. */
+export const DRAFT_WORDS = 600;
+/** A draft above this is rejected. Models miscount, so it is a bit higher. */
+export const MAX_DRAFT_WORDS = 650;
 
 /** Counts each formula as one word. */
 export function countWords(text: string): number {

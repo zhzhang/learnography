@@ -109,27 +109,29 @@ export function findExercises(
   return lesson && withDesigns(lesson.exercises.map(toExercise));
 }
 
-/** Agrees with every saved exercise and finds no gap in any card. */
-export const solve = ({
+/** Finds nothing to correct. */
+export const approve = ({
   cards,
-  exercises,
-}: TaskInput<"verifyLesson">): TaskOutput<"verifyLesson"> => ({
+}: TaskInput<"verifyCards">): TaskOutput<"verifyCards"> => ({
   checklist: {
     terms: cards.map(({ title }, card) => ({
       term: title,
       card,
-      status: "notation",
-      failingCase: null,
-      evidence: "",
+      status: "explained",
     })),
     claims: cards.map(({ title }, card) => ({
       claim: title,
       card,
       status: "proved",
-      evidence: "",
     })),
   },
-  cardErrors: [],
+  findings: [],
+});
+
+/** Agrees with the key of every saved exercise. */
+export const solve = ({
+  exercises,
+}: TaskInput<"solveExercises">): TaskOutput<"solveExercises"> => ({
   solutions: exercises.map(({ key, prompt }) => {
     const answerKey = savedExercises.find((e) => e.prompt === prompt)?.answerKey;
     return {
