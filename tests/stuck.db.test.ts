@@ -758,9 +758,58 @@ describe.skipIf(!server)("getting unstuck, on Postgres", () => {
       await writeVariant({ ...opened!.variant, startedAt: new Date(0) }, { db, run, now });
       expect(allowed).toEqual([false]);
       await writeVariant(opened!.variant, { db, run, now });
-      expect(allowed).toEqual([false, true, true, true]);
+      expect(allowed).toEqual([false, true, true, true, true]);
       const rows = await db.select().from(exercises);
       expect(rows.filter(({ variantOfId }) => variantOfId)).toHaveLength(1);
+    });
+
+    test("a variant that is not the same exercise is written again, then the original stays", async () => {
+      const { sessionId, core } = await openLesson();
+      const { progress, opened } = await failTwice(core.id);
+      const reject = {
+        sameIdea: false,
+        sameSteps: false,
+        sameLength: false,
+        newConcepts: ["graph inner product"],
+        problem: "The variant asks for a new inner product and a new norm.",
+      };
+      const inputs: { task: TaskName; input: unknown }[] = [];
+      const run = (async (task: TaskName, input: never, options) => {
+        inputs.push({ task, input });
+        if (task === "compareVariant") {
+          return reject;
+        }
+        if (task === "writeExercises") {
+          const request = input as TaskInput<"writeExercises">;
+          // The saved writer has no replacement, so the second write repeats the first.
+          return runTask(
+            "writeExercises",
+            { ...request, replace: [] },
+            options,
+          );
+        }
+        return runTask(task, input, options);
+      }) as typeof runTask;
+      await writeVariant(opened!.variant, { db, run });
+      const of = (task: TaskName) =>
+        inputs.filter((call) => call.task === task).map((call) => call.input);
+      expect(of("compareVariant")).toHaveLength(2);
+      expect(
+        (of("writeExercises")[1] as TaskInput<"writeExercises">).replace[0]
+          .problem,
+      ).toBe(reject.problem);
+      const compared = of("compareVariant")[0] as TaskInput<"compareVariant">;
+      expect(compared.original.solution.length).toBeGreaterThan(0);
+      expect(JSON.stringify(of("verifyLesson"))).not.toContain(
+        compared.variant.solution,
+      );
+      await leaveDetour(detourOf(progress.help).detourId, { db });
+      const back = await reload(sessionId);
+      expect(back.core.id).toBe(core.id);
+      expect(back.progress.help).toMatchObject({
+        kind: "variant",
+        writing: false,
+      });
     });
 
     test("the exercise can be tried again without it, which starts over", async () => {

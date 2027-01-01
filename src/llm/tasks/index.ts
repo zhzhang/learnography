@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { checkRole } from "./check-role";
+import { compareVariant } from "./compare-variant";
 import { diagnoseGap } from "./diagnose-gap";
 import { expandGraph } from "./expand-graph";
 import { gradeAnswer, regradeAnswer } from "./grade-answer";
@@ -17,6 +18,7 @@ export const tasks = {
   writeCards,
   writeExercises,
   verifyLesson,
+  compareVariant,
   gradeAnswer,
   regradeAnswer,
   diagnoseGap,

@@ -15,7 +15,7 @@ bun run lint
 bun run build
 bun run llm:check    # one small paid call per model role, needs .env
 bun run lessons:check  # paid calls: grades three proofs and writes two lessons
-bun run stuck:check    # paid calls: three diagnoses and a detour lesson. --full adds a re-explanation and a variant
+bun run stuck:check    # paid calls: three diagnoses, a detour lesson, and one comparison that must reject a recorded variant. --full adds a re-explanation and a variant
 ```
 
 Run the tests, types, lint and build before you finish a change. Use Bun for everything: the owner's shell has no `node` on its PATH.
@@ -65,7 +65,7 @@ The learner sees a detour as a "side quest". The code says `detour`.
 - Every change to attempts and detours runs in `withLearnerLock`. Take it before the graph lock. The browser sends back `progress.seen`, so that a double submit or an old tab changes nothing.
 - A detour opens in one transaction with its concept, edge, lesson and session. `prepareDetour` then writes the lesson and the variant and expands the concept, in `after()`. If the graph rules reject the concept, the learner gets a re-explanation.
 - A detour lesson ends with a pass on its core exercise, never with "Finish lesson". Leaving or passing an outer detour also ends the ones inside it.
-- A variant is an exercise with `variant_of_id`. It is written in advance, so always filter a list with `currentVersions` before you show it.
+- A variant is an exercise with `variant_of_id`. It is written in advance, so always filter a list with `currentVersions` before you show it. `compareVariant` checks that it has the same idea, the same kinds of step and about the same length of solution, and no new concept. It may see the original and its key. The solver still must not see the variant's key. A mismatch is written again once. If that fails too, the original stays.
 - Next.js keeps the pages that the learner left. Call `refresh()` in an action that opens or ends a detour.
 
 For streaks, XP and the home screen: give credit for a detour only when its status is `passed`, not `already_known`. "Continue" must skip sessions of detours that are over, because "I already know this" leaves the session open.
@@ -94,7 +94,8 @@ bunx supabase db push --remote
 - Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst. A field that quotes the learner must be listed in the task's `verbatim`, so that it is not checked as Markdown. Markdown that may quote the learner goes through `protectTypst` in the task's `tidy`, which puts Typst in backticks.
 - Code computes scores. `gradeAnswer` only marks rubric items.
 - `verifyLesson` must not see answer keys. Its input schema rejects them.
-- Keep a model and its checker on different providers: `writeExercises` and `verifyLesson`, `gradeAnswer` and `regradeAnswer`.
+- `compareVariant` may see the original exercise and its key, and the variant and its key. It must not be the same call that solves the variant.
+- Keep a model and its checker on different providers: `writeExercises` and `verifyLesson`, `writeExercises` and `compareVariant`, `gradeAnswer` and `regradeAnswer`.
 
 ## Typst input
 

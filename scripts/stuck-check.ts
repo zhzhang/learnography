@@ -1,9 +1,10 @@
 // Checks the stuck flow with live models: bun run stuck:check
 //
 // It diagnoses a slip, a gap in the concept and a prerequisite gap. Then it
-// writes the detour lesson for the last one. That is 7 paid calls, and at most 20
-// when outputs are rejected. With --full it also writes a re-explanation and a
-// variant of the exercise: 11 calls, at most 34.
+// writes the detour lesson for the last one, and checks that a recorded variant
+// is rejected. That is 8 paid calls, and at most 22 when outputs are rejected.
+// With --full it also writes a re-explanation and a variant of the exercise:
+// 13 calls, at most 46.
 // The only database write is the usual llm_calls row for each call.
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -12,8 +13,11 @@ import type { StoredCards } from "../src/domain/lesson";
 import { runTask } from "../src/llm/run";
 import type { TaskOutput } from "../src/llm/tasks";
 import type { Exercise } from "../src/llm/tasks/write-exercises";
+import { variantMatches } from "../src/llm/tasks/compare-variant";
 import { writeLessonCards, writeLessonExercises } from "../src/server/lessons";
-import { writeVerifiedExercises } from "../src/server/verified-exercises";
+import { writeCheckedVariant } from "../src/server/variant";
+import saved from "../src/llm/fixtures/lessons.json";
+import { recordedComparison } from "./recorded-variant";
 import { EXISTING, STUCK_CASES, type StuckCase } from "./stuck-cases";
 
 const OUTPUT_DIR = resolve(import.meta.dir, "../.cache/stuck-check");
@@ -194,26 +198,31 @@ if (full) {
   });
 
   await check("Variant of the failed exercise", async () => {
-    const { kind, prompt, difficulty } = stuck.exercise;
-    const result = await writeVerifiedExercises(
+    const { prompt, difficulty } = stuck.exercise;
+    const lesson = saved
+      .find(({ concepts }) => concepts.includes("Hilbert Space"))!
+      .lessons[0];
+    const variant = await writeCheckedVariant(
       {
         concept: stuck.concept,
-        objective:
-          "Decide whether an inner product space is a Hilbert space, and prove it from the definition.",
-        cards: null,
-        quickChecks: 0,
-        core: 1,
-        practice: 0,
+        objective: lesson.objective,
         difficulty,
-        focus: null,
-        variantOf: { kind, prompt },
+        original: stuck.exercise,
+        lesson: {
+          objective: lesson.objective,
+          cards: lesson.cards as StoredCards,
+        },
+        prerequisites: EXISTING.map(({ title }) => ({
+          title,
+          summary: title,
+          level: "undergrad" as const,
+        })),
         avoid: [prompt],
       },
       run,
     );
-    const variant = result?.exercises[0];
     if (!variant) {
-      return ["the variant failed verification twice"];
+      return ["the variant was not the same exercise as the original"];
     }
     await save(
       "variant",
@@ -222,6 +231,34 @@ if (full) {
     return [];
   });
 }
+
+await check("Recorded variant is rejected", async () => {
+  const lesson = saved
+    .find(({ concepts }) => concepts.includes("Hilbert Space"))!
+    .lessons[0];
+  const verdict = await run(
+    "compareVariant",
+    recordedComparison(
+      {
+        objective: lesson.objective,
+        cards: lesson.cards.cards,
+      },
+      EXISTING.map(({ title }) => ({
+        title,
+        summary: title,
+        level: "undergrad" as const,
+      })),
+    ),
+  );
+  console.log(
+    `  same idea: ${verdict.sameIdea}, same steps: ${verdict.sameSteps}, same length: ${verdict.sameLength}`,
+  );
+  console.log(`  new concepts: ${verdict.newConcepts.join(", ") || "none"}`);
+  console.log(`  problem: ${verdict.problem ?? "none"}`);
+  return variantMatches(verdict)
+    ? ["the recorded variant was accepted"]
+    : [];
+});
 
 console.log(`${calls} model calls in total.`);
 // The database connection would otherwise keep the process open.

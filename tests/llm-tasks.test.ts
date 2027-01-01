@@ -7,6 +7,7 @@ import { resolveSeed } from "@/llm/tasks/resolve-seed";
 import { writeCards } from "@/llm/tasks/write-cards";
 import type { TaskOutput } from "@/llm/tasks";
 import { planLessons } from "@/llm/tasks/plan-lessons";
+import { compareVariant } from "@/llm/tasks/compare-variant";
 import { verifyLesson } from "@/llm/tasks/verify-lesson";
 import {
   type Exercise,
@@ -210,6 +211,35 @@ describe("writeExercises", () => {
     expect(replace(0, valid)).toEqual([]);
     expect(replace(null, valid)).toHaveLength(1);
     expect(replace(0, { ...valid, key: "q2" })).toHaveLength(2);
+  });
+});
+
+describe("compareVariant", () => {
+  const match = {
+    sameIdea: true,
+    sameSteps: true,
+    sameLength: true,
+    newConcepts: [] as string[],
+    problem: null,
+  };
+
+  test("a match has no problem, and a mismatch must say why", () => {
+    expect(compareVariant.check!(match, {} as never)).toEqual([]);
+    expect(
+      compareVariant.check!({ ...match, sameSteps: false }, {} as never),
+    ).toEqual([expect.stringContaining("problem")]);
+    expect(
+      compareVariant.check!(
+        { ...match, sameSteps: false, problem: "adds a new norm" },
+        {} as never,
+      ),
+    ).toEqual([]);
+    expect(
+      compareVariant.check!(
+        { ...match, problem: "too hard" },
+        {} as never,
+      ),
+    ).toEqual([expect.stringContaining("null")]);
   });
 });
 

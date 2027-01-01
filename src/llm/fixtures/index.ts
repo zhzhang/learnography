@@ -80,6 +80,14 @@ export const fixtures: {
   writeExercises: (input) =>
     orMissing("writeExercises", input.concept.title, findExercises(input)),
   verifyLesson: solve,
+  // Saved variants only change the objects. The live check judges a real one.
+  compareVariant: () => ({
+    sameIdea: true,
+    sameSteps: true,
+    sameLength: true,
+    newConcepts: [],
+    problem: null,
+  }),
   gradeAnswer: (input) =>
     orMissing("gradeAnswer", input.exercise.key, mark(input, false)),
   regradeAnswer: (input) =>

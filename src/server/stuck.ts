@@ -23,6 +23,7 @@ import {
   type Concept,
   getConcept,
   insertDetourTarget,
+  listNeighbors,
   splitByDirection,
 } from "../db/queries/graph";
 import { getLesson } from "../db/queries/lessons";
@@ -45,7 +46,7 @@ import {
 } from "./exercises";
 import { clock, generateLesson, type Overrides, readDay } from "./lessons";
 import { expandConcept } from "./seed";
-import { writeVerifiedExercises } from "./verified-exercises";
+import { writeCheckedVariant } from "./variant";
 
 type HelpRequest = {
   exerciseId: string;
@@ -266,32 +267,36 @@ export async function writeVariant(
       throw new Error("The failed exercise no longer exists.");
     }
     const { title, summary, level } = concept;
-    const { kind, prompt, difficulty, lessonId } = original;
-    const lesson = lessonId && (await getLesson(db, lessonId));
-    const result = await writeVerifiedExercises(
+    const { difficulty, lessonId } = original;
+    const lesson = lessonId ? await getLesson(db, lessonId) : null;
+    const cards = lesson?.cards ?? null;
+    const prerequisites = (
+      await listNeighbors(db, concept.id, "prerequisites")
+    ).map(({ title: name, summary: text, level: at }) => ({
+      title: name,
+      summary: text,
+      level: at,
+    }));
+    const variant = await writeCheckedVariant(
       {
         concept: { title, summary, level },
         objective: lesson ? lesson.objective : practiceObjective(title),
-        cards: null,
-        quickChecks: 0,
-        core: lesson ? 1 : 0,
-        practice: lesson ? 0 : 1,
         difficulty,
-        focus: null,
-        variantOf: { kind, prompt },
+        original,
+        lesson:
+          lesson && cards
+            ? { objective: lesson.objective, cards }
+            : null,
+        prerequisites,
         avoid: await listPrompts(db, concept.id),
       },
       runTimed,
       restartClock,
     );
-    if (!result) {
-      return;
-    }
-    const [variant] = result.exercises;
     if (!variant) {
-      throw new Error(
-        `The variant failed verification twice: ${result.dropped.map(({ problem }) => problem).join("; ")}`,
-      );
+      // Stopped, or neither version matched. finishVariant ignores a replaced job.
+      await finishVariant(db, job, null);
+      return;
     }
     await finishVariant(db, job, { original, variant });
   } catch (error) {
