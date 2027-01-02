@@ -15,6 +15,7 @@ import {
   STALL_MS,
   type StoredCards,
 } from "../../domain/lesson";
+import { rewriteStillWorking } from "../../domain/tutor";
 import type { Exercise } from "../../llm/tasks/write-exercises";
 import type { Db, Transaction } from "../client";
 import {
@@ -183,6 +184,44 @@ export async function refreshLessonStatus(
     .set({ status: "failed" })
     .where(and(eq(lessons.id, id), isStalled(now)));
   return (await getLesson(db, id))?.status ?? null;
+}
+
+/** Marks every stalled generation as failed. */
+export async function failStalledLessons(db: Db, now: Date): Promise<void> {
+  await db.update(lessons).set({ status: "failed" }).where(isStalled(now));
+}
+
+export type TutorRewriteWork = {
+  rewriting: boolean;
+  remaining: number;
+  lessonIds: string[];
+};
+
+/**
+ * Lessons the tutor is still rewriting. `trackedIds` are lessons from the last
+ * approved change, so the FAB stays busy until those lessons are ready.
+ */
+export async function readTutorRewriteWork(
+  db: Db,
+  now: Date,
+  trackedIds: string[] = [],
+): Promise<TutorRewriteWork> {
+  await failStalledLessons(db, now);
+  const tracked = new Set(trackedIds);
+  const working = (await listLessons(db)).filter((lesson) =>
+    rewriteStillWorking(
+      {
+        status: lesson.status,
+        pendingRewrite: Boolean(lesson.cards?.pendingRewrite),
+      },
+      tracked.has(lesson.id),
+    ),
+  );
+  return {
+    rewriting: working.length > 0,
+    remaining: working.length,
+    lessonIds: working.map((lesson) => lesson.id),
+  };
 }
 
 /**

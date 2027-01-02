@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { RichText, RichTextBlock } from "@/components/RichText";
 import {
   CONNECTION_ERROR,
@@ -10,6 +10,14 @@ import {
   SECONDARY_BUTTON,
   TEXT_FIELD,
 } from "@/components/ui";
+import { useTutorRewrite } from "@/components/useTutorRewrite";
+import {
+  formatTutorElapsed,
+  tutorFabLabel,
+  tutorIsWorking,
+  tutorWorkMessage,
+  type TutorWork,
+} from "@/domain/tutor";
 import type { RefactorChange } from "@/llm/tasks/propose-refactor";
 import {
   applyTutorRefactor,
@@ -25,6 +33,8 @@ type Proposal = {
   changes: RefactorChange[];
   preview: string[];
 };
+
+type PendingKind = "asking" | "proposing" | "applying";
 
 /** Two timed-out model calls, plus the graph write. A hung action must not last longer. */
 const TUTOR_WAIT_MS = 15 * 60_000;
@@ -47,6 +57,45 @@ async function waitForTutor<T>(work: Promise<T>): Promise<T> {
   }
 }
 
+function Spinner() {
+  return (
+    <span
+      aria-hidden
+      className="inline-block size-3.5 shrink-0 animate-spin rounded-full border-2 border-current/30 border-t-current motion-reduce:animate-none"
+    />
+  );
+}
+
+function Elapsed({ active }: { active: boolean }) {
+  const [ms, setMs] = useState(0);
+  useEffect(() => {
+    if (!active) {
+      return;
+    }
+    const started = Date.now();
+    const timer = setInterval(() => setMs(Date.now() - started), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  const label = active ? formatTutorElapsed(ms) : null;
+  return label ? (
+    <span className="tabular-nums opacity-80">{label}</span>
+  ) : null;
+}
+
+function currentWork(
+  pending: PendingKind | null,
+  rewriting: boolean,
+  remaining: number,
+): TutorWork {
+  if (pending) {
+    return { kind: pending };
+  }
+  if (rewriting) {
+    return { kind: "rewriting", remaining: Math.max(remaining, 1) };
+  }
+  return { kind: "idle" };
+}
+
 export function LessonTutor({
   sessionId,
   onChanged,
@@ -54,6 +103,7 @@ export function LessonTutor({
   sessionId: string | null;
   onChanged: () => void;
 }) {
+  const rewrite = useTutorRewrite();
   const [open, setOpen] = useState(false);
   const [rewriteMode, setRewriteMode] = useState(sessionId === null);
   const [draft, setDraft] = useState("");
@@ -61,7 +111,12 @@ export function LessonTutor({
   const [changes, setChanges] = useState<string[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<PendingKind | null>(null);
+
+  const work = currentWork(pending, rewrite.rewriting, rewrite.remaining);
+  const working = tutorIsWorking(work);
+  const workMessage = tutorWorkMessage(work);
+  const fabLabel = tutorFabLabel(open, work);
 
   const ask = (event: FormEvent) => {
     event.preventDefault();
@@ -74,7 +129,7 @@ export function LessonTutor({
     setError(null);
     setProposal(null);
     setMessages((all) => [...all, { role: "learner", text: question }]);
-    setPending(true);
+    setPending(rewriteMode || !sessionId ? "proposing" : "asking");
     void (async () => {
       let refresh = false;
       try {
@@ -129,7 +184,7 @@ export function LessonTutor({
             : CONNECTION_ERROR,
         );
       } finally {
-        setPending(false);
+        setPending(null);
       }
       if (refresh) {
         onChanged();
@@ -142,7 +197,7 @@ export function LessonTutor({
       return;
     }
     setError(null);
-    setPending(true);
+    setPending("applying");
     void (async () => {
       let refresh = false;
       try {
@@ -165,6 +220,7 @@ export function LessonTutor({
             text: "The approved change is saved. Lessons that moved are being rewritten.",
           },
         ]);
+        rewrite.watch(result.value.lessonIds);
         refresh = true;
       } catch (cause) {
         setError(
@@ -173,7 +229,7 @@ export function LessonTutor({
             : CONNECTION_ERROR,
         );
       } finally {
-        setPending(false);
+        setPending(null);
       }
       if (refresh) {
         onChanged();
@@ -187,16 +243,20 @@ export function LessonTutor({
         type="button"
         aria-expanded={open}
         aria-controls="lesson-tutor"
-        className={`${PRIMARY_BUTTON} fixed right-4 bottom-4 z-30 shadow-lg`}
+        aria-busy={working}
+        className={`${PRIMARY_BUTTON} fixed right-4 bottom-4 z-30 inline-flex items-center gap-2 shadow-lg`}
         onClick={() => setOpen((value) => !value)}
       >
-        {open ? "Close tutor" : "Ask the tutor"}
+        {working ? <Spinner /> : null}
+        {fabLabel}
+        {working ? <Elapsed key={work.kind} active /> : null}
       </button>
       {open ? (
         <section
           id="lesson-tutor"
           role="dialog"
           aria-label="Lesson tutor"
+          aria-busy={working}
           className="fixed right-4 bottom-20 z-30 flex max-h-[min(32rem,70vh)] w-[min(24rem,calc(100vw-2rem))] flex-col gap-3 rounded-xl border border-zinc-200 bg-background p-4 shadow-xl dark:border-zinc-800"
         >
           <header className="flex flex-col gap-1">
@@ -260,7 +320,7 @@ export function LessonTutor({
                     key={i}
                     type="button"
                     className={PRIMARY_BUTTON}
-                    disabled={pending}
+                    disabled={Boolean(pending)}
                     onClick={() => confirm(change)}
                   >
                     Confirm {change.kind}
@@ -290,6 +350,17 @@ export function LessonTutor({
                 ))}
               </ul>
             </div>
+          ) : null}
+          {workMessage ? (
+            <p
+              role="status"
+              className={`${MUTED} flex items-center gap-2`}
+            >
+              <Spinner />
+              <span>
+                {workMessage} <Elapsed key={work.kind} active />
+              </span>
+            </p>
           ) : null}
           {error ? (
             <p role="alert" className={ERROR_BOX}>
@@ -321,7 +392,7 @@ export function LessonTutor({
               <button
                 type="submit"
                 className={PRIMARY_BUTTON}
-                disabled={pending || !draft.trim()}
+                disabled={Boolean(pending) || !draft.trim()}
               >
                 {pending ? "Asking…" : "Ask"}
               </button>

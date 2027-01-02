@@ -11,7 +11,11 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { insertAddedExercises } from "@/db/queries/exercises";
 import { insertSeedTarget, listConcepts } from "@/db/queries/graph";
-import { getLesson, listCoreLessons } from "@/db/queries/lessons";
+import {
+  getLesson,
+  listCoreLessons,
+  readTutorRewriteWork,
+} from "@/db/queries/lessons";
 import { getMastery } from "@/db/queries/motivation";
 import { attempts, concepts, exercises, learnerConcepts } from "@/db/schema";
 import { LEARNER_ID } from "@/domain/constants";
@@ -267,5 +271,30 @@ describe.skipIf(!server)("concept rewrite, on Postgres", () => {
     const after = (await getLesson(db, before.id))!;
     expect(after.status).toBe("ready");
     expect(after.cards?.pendingRewrite).toBeUndefined();
+  });
+
+  test("the tutor rewrite status stays busy until rewritten lessons are ready", async () => {
+    const { concept } = await openAbsoluteValue();
+    const proposed = await proposeConceptRefactor(
+      { request: "Please revise Absolute Value.", history: [] },
+      { db },
+    );
+    await applyConceptRefactor(
+      {
+        request: "Please revise Absolute Value.",
+        change: proposed.changes[0],
+        fingerprint: proposed.fingerprint!,
+      },
+      { db },
+    );
+    const [lesson] = await listCoreLessons(db, concept.id);
+    const waiting = await readTutorRewriteWork(db, new Date());
+    expect(waiting.rewriting).toBe(true);
+    expect(waiting.lessonIds).toContain(lesson.id);
+
+    await resumePendingRewrites(concept.id, { db });
+
+    const done = await readTutorRewriteWork(db, new Date(), [lesson.id]);
+    expect(done).toEqual({ rewriting: false, remaining: 0, lessonIds: [] });
   });
 });
