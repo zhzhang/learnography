@@ -15,6 +15,7 @@ import {
   insertPlan,
   listCoreLessons,
   listLessons,
+  refreshLessonStatus,
   type LessonJob,
 } from "../db/queries/lessons";
 import { getMastery, updateMastery } from "../db/queries/motivation";
@@ -588,6 +589,7 @@ export async function claimPendingRewrites(
   const claimedAt = now();
   const jobs: LessonJob[] = [];
   for (const lesson of pending) {
+    await refreshLessonStatus(db, lesson.id, claimedAt);
     const job = await claimLesson(db, lesson.id, claimedAt);
     if (job) {
       jobs.push(job);
