@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState, useTransition } from "react";
+import { type FormEvent, useState } from "react";
 import { RichText, RichTextBlock } from "@/components/RichText";
 import {
   CONNECTION_ERROR,
@@ -26,6 +26,27 @@ type Proposal = {
   preview: string[];
 };
 
+/** Two timed-out model calls, plus the graph write. A hung action must not last longer. */
+const TUTOR_WAIT_MS = 15 * 60_000;
+const TUTOR_TIMEOUT =
+  "The tutor did not finish in time. Reload the page to see whether the change was saved.";
+
+async function waitForTutor<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(TUTOR_TIMEOUT)), TUTOR_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export function LessonTutor({
   sessionId,
   onChanged,
@@ -40,7 +61,7 @@ export function LessonTutor({
   const [changes, setChanges] = useState<string[]>([]);
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
 
   const ask = (event: FormEvent) => {
     event.preventDefault();
@@ -53,13 +74,17 @@ export function LessonTutor({
     setError(null);
     setProposal(null);
     setMessages((all) => [...all, { role: "learner", text: question }]);
-    startTransition(async () => {
+    setPending(true);
+    void (async () => {
+      let refresh = false;
       try {
         if (rewriteMode || !sessionId) {
-          const result = await proposeTutorRefactor({
-            request: question,
-            history,
-          });
+          const result = await waitForTutor(
+            proposeTutorRefactor({
+              request: question,
+              history,
+            }),
+          );
           if (!result.ok) {
             setError(result.error);
             return;
@@ -78,11 +103,13 @@ export function LessonTutor({
           }
           return;
         }
-        const result = await askLessonTutor({
-          sessionId,
-          question,
-          history,
-        });
+        const result = await waitForTutor(
+          askLessonTutor({
+            sessionId,
+            question,
+            history,
+          }),
+        );
         if (!result.ok) {
           setError(result.error);
           return;
@@ -93,12 +120,21 @@ export function LessonTutor({
         ]);
         if (result.value.changes.length > 0) {
           setChanges(result.value.changes.map(({ problem }) => problem));
-          onChanged();
+          refresh = true;
         }
-      } catch {
-        setError(CONNECTION_ERROR);
+      } catch (cause) {
+        setError(
+          cause instanceof Error && cause.message === TUTOR_TIMEOUT
+            ? TUTOR_TIMEOUT
+            : CONNECTION_ERROR,
+        );
+      } finally {
+        setPending(false);
       }
-    });
+      if (refresh) {
+        onChanged();
+      }
+    })();
   };
 
   const confirm = (change: RefactorChange) => {
@@ -106,13 +142,17 @@ export function LessonTutor({
       return;
     }
     setError(null);
-    startTransition(async () => {
+    setPending(true);
+    void (async () => {
+      let refresh = false;
       try {
-        const result = await applyTutorRefactor({
-          request: proposal.request,
-          fingerprint: proposal.fingerprint,
-          change,
-        });
+        const result = await waitForTutor(
+          applyTutorRefactor({
+            request: proposal.request,
+            fingerprint: proposal.fingerprint,
+            change,
+          }),
+        );
         if (!result.ok) {
           setError(result.error);
           return;
@@ -125,11 +165,20 @@ export function LessonTutor({
             text: "The approved change is saved. Lessons that moved are being rewritten.",
           },
         ]);
-        onChanged();
-      } catch {
-        setError(CONNECTION_ERROR);
+        refresh = true;
+      } catch (cause) {
+        setError(
+          cause instanceof Error && cause.message === TUTOR_TIMEOUT
+            ? TUTOR_TIMEOUT
+            : CONNECTION_ERROR,
+        );
+      } finally {
+        setPending(false);
       }
-    });
+      if (refresh) {
+        onChanged();
+      }
+    })();
   };
 
   return (

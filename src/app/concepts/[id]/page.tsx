@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { cache, Suspense } from "react";
 import { z } from "zod";
 import { MasteryGoal } from "@/components/MasteryGoal";
@@ -25,6 +26,7 @@ import { getMastery } from "@/db/queries/motivation";
 import { LEARNER_ID, type Level } from "@/domain/constants";
 import { learningDay } from "@/domain/day";
 import { currentVersions } from "@/domain/stuck";
+import { resumePendingRewrites } from "@/server/refactor";
 
 const LEVEL_LABELS: Record<Level, string> = {
   middle: "Middle school",
@@ -72,6 +74,8 @@ async function ConceptDetails({ params }: Pick<Props, "params">) {
   if (!concept) {
     notFound();
   }
+  // A refresh during apply can leave lessons waiting. Opening the page starts them.
+  after(() => resumePendingRewrites());
   const db = getDb();
   const [prerequisites, dependents, lessons, practice, mastery, learner] =
     await Promise.all([
