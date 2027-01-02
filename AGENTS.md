@@ -44,6 +44,7 @@ The database tests (`tests/*.db.test.ts`) are skipped unless `TEST_DATABASE_URL`
 ## Lessons and grading
 
 - `src/server/lessons.ts` plans a concept once, then generates one lesson at a time in `after()`: cards (`cards_ready`), then verified exercises (`ready`). `src/server/exercises.ts` grades. The server actions are thin wrappers around both.
+- A concept rewrite marks lessons `pendingRewrite`. If apply is interrupted after the graph is saved, opening the concept page claims those lessons and starts `rewriteLesson`.
 - `lessons.generation_started_at` restarts before every model call, also before the second call of `runTask` (`beforeRetry`), and identifies the job. A job that was replaced by a retry cannot save anything or make a second call. After 6 minutes without progress, the next status read sets `failed`.
 - After the cards are saved, `correctCards` and `writeVerifiedExercises` run at the same time. Saves wait for each other, so two calls cannot overwrite the job token.
 - `writeVerifiedExercises` is the only way to create exercises. It compares each answer key with the verifier's independent solution from `solveExercises`. A mismatch is rewritten once, then dropped. An exercise that is correct but weak is also rewritten once, but never dropped. A lesson without a core exercise fails.
@@ -102,7 +103,7 @@ bunx supabase db push --remote
 ## LLM layer
 
 - Each task is one file in `src/llm/tasks/`: role, input and output schemas, prompt, and `check` for rules that a schema cannot express. Register it in `tasks/index.ts` and save an output in `src/llm/fixtures/`. Graph tasks have one output per concept name. Lesson tasks share `lessons.json`, which covers Absolute Value, Hilbert Space and the detours to Closed Set and Limit of a Sequence. Other names fail with a list of the saved ones. The saved grader and the saved diagnoses only look for words, so they say nothing about a real model.
-- `runTask` validates the schema, every formula (`validate.ts`) and `check`. It retries once with the errors, then throws `LlmOutputError`. It logs each live call to `llm_calls`.
+- `runTask` validates the schema, every formula (`validate.ts`) and `check`. It retries once with the errors, then throws `LlmOutputError`. A live call that does not answer within `LLM_CALL_TIMEOUT_MS` fails. It logs each live call to `llm_calls`.
 - In output schemas, use `.nullable()` instead of optional fields and unions. Providers support those differently.
 - Model output is Markdown with `$...$` and `$$...$$` math. Only the learner writes Typst. A field that quotes the learner must be listed in the task's `verbatim`, so that it is not checked as Markdown. Markdown that may quote the learner goes through `protectTypst` in the task's `tidy`, which puts Typst in backticks.
 - Code computes scores. `gradeAnswer` only marks rubric items.

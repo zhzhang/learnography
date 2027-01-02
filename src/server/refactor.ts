@@ -10,10 +10,12 @@ import {
   writeRefactorGraph,
 } from "../db/queries/graph";
 import {
+  claimLesson,
   getLearner,
   insertPlan,
   listCoreLessons,
   listLessons,
+  type LessonJob,
 } from "../db/queries/lessons";
 import { getMastery, updateMastery } from "../db/queries/motivation";
 import {
@@ -40,7 +42,7 @@ import { MissingFixtureError } from "../llm/fixtures";
 import { runTask } from "../llm/run";
 import type { RefactorChange } from "../llm/tasks/propose-refactor";
 import { InputError } from "./exercises";
-import { planConcept, type Overrides } from "./lessons";
+import { generateLesson, planConcept, type Overrides } from "./lessons";
 
 export type ProposedRefactor = {
   reply: string;
@@ -549,6 +551,58 @@ export async function prepareRewrittenLessons(
     }
   }
   return ids;
+}
+
+/**
+ * Continues a rewrite that was saved but not generated. A refresh during apply
+ * can leave lessons marked `pendingRewrite` and `planned`, with no job running.
+ */
+export async function claimPendingRewrites(
+  conceptId?: string,
+  { db = getDb(), now = () => new Date(), ...overrides }: Overrides = {},
+): Promise<LessonJob[]> {
+  const rows = (await listLessons(db)).filter(
+    (lesson) =>
+      lesson.cards?.pendingRewrite &&
+      (conceptId === undefined || lesson.conceptId === conceptId),
+  );
+  if (rows.length === 0) {
+    return [];
+  }
+  const conceptIds = [...new Set(rows.map((lesson) => lesson.conceptId))];
+  for (const id of conceptIds) {
+    await planRewrittenConcept(id, { db, ...overrides });
+  }
+  const elsewhere = rows[0]?.cards?.elsewhere ?? [];
+  await prepareRewrittenLessons(
+    conceptIds,
+    rows.map((lesson) => lesson.id),
+    elsewhere,
+    { db },
+  );
+  const pending = (await listLessons(db)).filter(
+    (lesson) =>
+      lesson.cards?.pendingRewrite &&
+      (conceptId === undefined || lesson.conceptId === conceptId),
+  );
+  const claimedAt = now();
+  const jobs: LessonJob[] = [];
+  for (const lesson of pending) {
+    const job = await claimLesson(db, lesson.id, claimedAt);
+    if (job) {
+      jobs.push(job);
+    }
+  }
+  return jobs;
+}
+
+/** Claims waiting rewrites and writes them. Used after a refresh during apply. */
+export async function resumePendingRewrites(
+  conceptId?: string,
+  overrides: Overrides = {},
+): Promise<void> {
+  const jobs = await claimPendingRewrites(conceptId, overrides);
+  await Promise.all(jobs.map((job) => generateLesson(job, overrides)));
 }
 
 export async function rewriteMaterialFor(

@@ -224,6 +224,38 @@ describe("runTask, live", () => {
     expect(logged[0].error).toBe("model not found");
   });
 
+  test("fails a call that never answers", async () => {
+    const logged: LlmCallRecord[] = [];
+    const model = new MockLanguageModelV4({
+      doGenerate: async (options) => {
+        await new Promise((_, reject) => {
+          options.abortSignal?.addEventListener("abort", () => {
+            reject(options.abortSignal?.reason ?? new Error("aborted"));
+          });
+        });
+        throw new Error("unreachable");
+      },
+    });
+    const started = Date.now();
+    const error = await runTask(
+      "checkFast",
+      {},
+      {
+        model,
+        timeoutMs: 50,
+        logCall: async (record) => {
+          logged.push(record);
+        },
+      },
+    ).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name === "TimeoutError" || String(error.message).includes("timed out")).toBe(
+      true,
+    );
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(logged[0]?.error).toBeTruthy();
+  });
+
   test("keeps the output when logging fails", async () => {
     const warn = spyOn(console, "error").mockImplementation(() => {});
     const { model } = setup({ text: GOOD });

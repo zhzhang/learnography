@@ -17,6 +17,13 @@ import { validateOutput } from "./validate";
 
 const MAX_CALLS = 2;
 
+/**
+ * A live call that never answers used to leave the tutor on "Asking…". The
+ * slowest call that was measured took 283 seconds, so a healthy one stays below
+ * this. Lesson generation already treats 6 minutes without progress as a stall.
+ */
+export const LLM_CALL_TIMEOUT_MS = 6 * 60_000;
+
 export class LlmOutputError extends Error {
   constructor(
     readonly task: TaskName,
@@ -45,6 +52,8 @@ type Overrides = {
   beforeRetry?: () => Promise<boolean>;
   /** Receives each response, also one that is rejected. */
   onResponse?: (response: LlmResponse) => void;
+  /** For tests: replaces `LLM_CALL_TIMEOUT_MS`. */
+  timeoutMs?: number;
 };
 
 /** `issues` is empty when the response was accepted. */
@@ -92,6 +101,7 @@ export async function runTask<N extends TaskName>(
     ? { id: "override", model: overrides.model }
     : getModel(definition.role);
   const reasoning = getReasoning(definition.role);
+  const timeoutMs = overrides.timeoutMs ?? LLM_CALL_TIMEOUT_MS;
   const logCall = overrides.logCall ?? insertLlmCall;
   const messages: ModelMessage[] = [
     { role: "user", content: definition.prompt(parsedInput) },
@@ -102,6 +112,7 @@ export async function runTask<N extends TaskName>(
       id,
       model,
       reasoning,
+      timeoutMs,
       messages,
       logCall,
     });
@@ -161,6 +172,7 @@ async function callModel<I, O>(
     id: string;
     model: LanguageModel;
     reasoning: Reasoning | undefined;
+    timeoutMs: number;
     messages: ModelMessage[];
     logCall: (record: LlmCallRecord) => Promise<void>;
   },
@@ -194,6 +206,7 @@ async function callModel<I, O>(
       reasoning: options.reasoning,
       instructions: definition.instructions,
       messages: options.messages,
+      timeout: options.timeoutMs,
       output: Output.object({ schema: definition.output }),
     });
 

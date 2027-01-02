@@ -3,12 +3,11 @@
 import { refresh } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { getDb } from "@/db/client";
-import { claimLesson } from "@/db/queries/lessons";
 import { type ActionResult, runAction } from "@/server/action-result";
 import { generateLesson } from "@/server/lessons";
 import {
   applyConceptRefactor,
+  claimPendingRewrites,
   planRewrittenConcept,
   prepareRewrittenLessons,
   proposeConceptRefactor,
@@ -101,21 +100,23 @@ export async function applyTutorRefactor(input: {
 }): Promise<ActionResult<{ lessonIds: string[] }>> {
   return runAction("apply a concept rewrite", applySchema, input, async (parsed) => {
     const applied = await applyConceptRefactor(parsed);
-    for (const conceptId of applied.conceptIds) {
-      await planRewrittenConcept(conceptId);
-    }
-    const lessonIds = await prepareRewrittenLessons(
-      applied.conceptIds,
-      applied.lessonIds,
-      parsed.change.targets.map(({ title }) => title),
-    );
-    const db = getDb();
-    const now = new Date();
-    for (const lessonId of lessonIds) {
-      const job = await claimLesson(db, lessonId, now);
-      if (job) {
+    let lessonIds = applied.lessonIds;
+    try {
+      for (const conceptId of applied.conceptIds) {
+        await planRewrittenConcept(conceptId);
+      }
+      lessonIds = await prepareRewrittenLessons(
+        applied.conceptIds,
+        applied.lessonIds,
+        parsed.change.targets.map(({ title }) => title),
+      );
+      const jobs = await claimPendingRewrites();
+      for (const job of jobs) {
         after(() => generateLesson(job));
       }
+    } catch (error) {
+      // The graph change is already saved. Opening the concept starts the rewrite.
+      console.error("Could not start the lesson rewrite:", error);
     }
     refresh();
     return { lessonIds };
