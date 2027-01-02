@@ -1,7 +1,13 @@
 import { countWords, MAX_LESSON_WORDS } from "../llm/tasks/shared";
 import { validateRichText } from "../llm/validate";
 import { countSectionWords } from "./corrections";
-import { type StoredCards, toSections, withCorrections } from "./lesson";
+import {
+  isRunning,
+  type LessonStatus,
+  type StoredCards,
+  toSections,
+  withCorrections,
+} from "./lesson";
 
 /** A find-and-replace the tutor asks to save in one lesson section. */
 export type TutorEdit = {
@@ -120,4 +126,77 @@ export function tutorText(reply: string, edits: TutorEdit[]): string {
   return [reply, ...edits.flatMap(({ replace, problem }) => [replace, problem])].join(
     "\n",
   );
+}
+
+/** What the tutor FAB is waiting on. */
+export type TutorWork =
+  | { kind: "idle" }
+  | { kind: "asking" }
+  | { kind: "proposing" }
+  | { kind: "applying" }
+  | { kind: "rewriting"; remaining: number };
+
+export const tutorIsWorking = (work: TutorWork): boolean => work.kind !== "idle";
+
+/**
+ * A rewritten lesson is still in progress while its rewrite flag is set, or
+ * while a lesson the tutor just started is still generating.
+ */
+export function rewriteStillWorking(
+  lesson: { status: LessonStatus; pendingRewrite: boolean },
+  tracked: boolean,
+): boolean {
+  if (lesson.status === "ready" || lesson.status === "failed") {
+    return false;
+  }
+  if (lesson.pendingRewrite) {
+    return true;
+  }
+  return tracked && isRunning(lesson.status);
+}
+
+/** Closed FAB label. An open panel keeps "Close tutor" so the learner can hide it. */
+export function tutorFabLabel(open: boolean, work: TutorWork): string {
+  if (open) {
+    return "Close tutor";
+  }
+  switch (work.kind) {
+    case "idle":
+      return "Ask the tutor";
+    case "rewriting":
+      return work.remaining === 1 ? "Rewriting lesson…" : "Rewriting lessons…";
+    default:
+      return "Tutor is working…";
+  }
+}
+
+/** Status shown in the tutor panel while work is in progress. */
+export function tutorWorkMessage(work: TutorWork): string | null {
+  switch (work.kind) {
+    case "idle":
+      return null;
+    case "asking":
+      return "The tutor is answering. This can take a minute.";
+    case "proposing":
+      return "The tutor is drafting a change. This can take a minute.";
+    case "applying":
+      return "Saving the change and starting the lesson rewrite. This can take a few minutes.";
+    case "rewriting":
+      return work.remaining === 1
+        ? "A lesson is being rewritten. This can take a few minutes."
+        : `${work.remaining} lessons are being rewritten. This can take a few minutes.`;
+  }
+}
+
+/** Elapsed wait, as `12s` or `1:05`. Hidden until a second has passed. */
+export function formatTutorElapsed(ms: number): string | null {
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 1) {
+    return null;
+  }
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }

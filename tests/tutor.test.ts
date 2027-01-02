@@ -2,8 +2,12 @@ import { describe, expect, test } from "bun:test";
 import type { StoredCards } from "@/domain/lesson";
 import {
   applyTutorEdits,
+  formatTutorElapsed,
   leaksSecret,
+  rewriteStillWorking,
   TUTOR_REFUSAL,
+  tutorFabLabel,
+  tutorWorkMessage,
   ungradedSecrets,
 } from "@/domain/tutor";
 import { tutorLesson } from "@/llm/tasks/tutor-lesson";
@@ -136,4 +140,63 @@ test("the tutor task rejects an edit that is not in the section", () => {
       input,
     ),
   ).toHaveLength(1);
+});
+
+describe("tutor working state", () => {
+  test("the closed FAB names the work in progress", () => {
+    expect(tutorFabLabel(false, { kind: "idle" })).toBe("Ask the tutor");
+    expect(tutorFabLabel(false, { kind: "asking" })).toBe("Tutor is working…");
+    expect(tutorFabLabel(false, { kind: "proposing" })).toBe(
+      "Tutor is working…",
+    );
+    expect(tutorFabLabel(false, { kind: "applying" })).toBe("Tutor is working…");
+    expect(tutorFabLabel(false, { kind: "rewriting", remaining: 1 })).toBe(
+      "Rewriting lesson…",
+    );
+    expect(tutorFabLabel(false, { kind: "rewriting", remaining: 3 })).toBe(
+      "Rewriting lessons…",
+    );
+    expect(tutorFabLabel(true, { kind: "asking" })).toBe("Close tutor");
+  });
+
+  test("the panel explains a long call and a lesson rewrite", () => {
+    expect(tutorWorkMessage({ kind: "idle" })).toBeNull();
+    expect(tutorWorkMessage({ kind: "asking" })).toContain("answering");
+    expect(tutorWorkMessage({ kind: "rewriting", remaining: 2 })).toContain(
+      "2 lessons",
+    );
+  });
+
+  test("elapsed time appears after the first second", () => {
+    expect(formatTutorElapsed(400)).toBeNull();
+    expect(formatTutorElapsed(12_000)).toBe("12s");
+    expect(formatTutorElapsed(65_000)).toBe("1:05");
+  });
+
+  test("a rewrite stays in progress until the tracked lesson is ready", () => {
+    expect(
+      rewriteStillWorking(
+        { status: "planned", pendingRewrite: true },
+        false,
+      ),
+    ).toBe(true);
+    expect(
+      rewriteStillWorking(
+        { status: "cards_ready", pendingRewrite: false },
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      rewriteStillWorking(
+        { status: "generating", pendingRewrite: false },
+        false,
+      ),
+    ).toBe(false);
+    expect(
+      rewriteStillWorking({ status: "ready", pendingRewrite: false }, true),
+    ).toBe(false);
+    expect(
+      rewriteStillWorking({ status: "failed", pendingRewrite: true }, true),
+    ).toBe(false);
+  });
 });
